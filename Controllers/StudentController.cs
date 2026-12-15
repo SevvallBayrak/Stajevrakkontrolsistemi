@@ -35,22 +35,6 @@ public class StudentController : AppController
             if (!string.IsNullOrEmpty(rec.TeslimYili)) data["ogretim_yili"] = rec.TeslimYili;
         }
         data["teslim_tarihi"] = DateTime.Today.ToString("yyyy-MM-dd");
-        if (Me.TcKimlikNo == "20433218148")
-        {
-            data["yariyil"] = "Bahar";
-            data["staj_baslangic"] = "2026-07-06";
-            data["staj_bitis"] = "2026-08-14";
-            data["staj_gun_sayisi"] = "29";
-            data["teslim_tarihi"] = "2026-06-01";
-            data["firma_adi"] = "Kırmızı Yazılım A.Ş.";
-            data["firma_adresi"] = "Sanayi Mah., Teknopark Cad., No:1, D:12, İzmit/Kocaeli";
-            data["firma_telefon"] = "+90 262 555 10 20";
-            data["firma_faks"] = "";
-            data["firma_eposta"] = "ik@kirmiziyazilim.com.tr";
-            data["muhendis_sayisi"] = "7";
-            data["yetkili_ad_soyad"] = "Hakan Yıldız";
-            data["yetkili_unvan"] = "İK Müdürü";
-        }
         return data;
     }
 

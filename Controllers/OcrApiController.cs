@@ -38,8 +38,10 @@ public class OcrApiController : AppController
         if (applicationId.HasValue)
         {
             app = Services.Applications.Get(applicationId.Value);
-            if (app == null || !user.CanView(app))
-                return Forbid();
+            if (app == null)
+                return NotFound(new { ok = false, message = "Başvuru bulunamadı." });
+            if (!user.CanView(app))
+                return StatusCode(StatusCodes.Status403Forbidden, new { ok = false, message = "Bu başvuruya erişim yetkiniz yok." });
         }
 
         var parser = ParserFactory.ForExtension(uploaded.Extension, Services.Ocr);

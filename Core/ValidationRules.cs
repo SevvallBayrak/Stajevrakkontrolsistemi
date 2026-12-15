@@ -82,15 +82,16 @@ public sealed class AddressFormatRule : DocumentRule
     {
         if (string.IsNullOrWhiteSpace(raw))
             return $"{fieldLabel} boş.";
-        var folded = TextUtils.Fold(raw.Replace("/", " / "));
-        // Fold() '/' işaretini boşluğa çevirdiği için İlçe/İl kontrolünü orijinal metnin küçültülmüşüyle yap
-        var lower = TextUtils.TrLower(raw);
 
-        var mMah = MahRe.Match(folded);
-        var mStreet = StreetRe.Match(folded);
-        var mBina = BinaRe.Match(folded);
-        var mDaire = DaireRe.Match(folded);
-        var mIlceIl = IlceIlRe.Match(TextUtils.Fold(raw.Replace("/", "SLASHMARK")).Replace("slashmark", "/"));
+        // Fold() '/' işaretini boşluğa çevirdiği için İlçe/İl kontrolünü aynı metin üzerinde koru
+        var normalized = TextUtils.Fold(raw.Replace("/", " SLASHMARK ")).Replace("slashmark", "/");
+
+        var mMah = MahRe.Match(normalized);
+        var mStreet = StreetRe.Match(normalized);
+        var mBina = BinaRe.Match(normalized);
+        var mDaire = DaireRe.Match(normalized);
+        var ilceMatches = IlceIlRe.Matches(normalized);
+        var mIlceIl = ilceMatches.Count > 0 ? ilceMatches[^1] : Match.Empty;
 
         var missing = new List<string>();
         if (!mMah.Success) missing.Add("Mahalle");
@@ -102,14 +103,6 @@ public sealed class AddressFormatRule : DocumentRule
         if (missing.Count > 0)
             return $"{fieldLabel} eksik bileşen(ler) içeriyor: {string.Join(", ", missing)}.";
 
-        // Sıra kontrolü (ham metindeki konumlara paralel yaklaşık sıra)
-        var rawFolded = raw; // index'ler folded ile hizalı olmayabileceği için folded üzerinde ilce/il bul
-        var idxIlce = folded.LastIndexOf(' ');
-        if (mIlceIl.Success)
-        {
-            var slashIdx = lower.LastIndexOf('/');
-            if (slashIdx >= 0) idxIlce = slashIdx;
-        }
         if (!(mMah.Index < mStreet.Index && mStreet.Index < mBina.Index && mBina.Index < mDaire.Index && mDaire.Index < mIlceIl.Index))
             return $"{fieldLabel} bileşenleri 'Mahalle, Cadde/Sokak, Bina No, Daire No, İlçe/İl' sırasıyla yazılmalıdır.";
 
