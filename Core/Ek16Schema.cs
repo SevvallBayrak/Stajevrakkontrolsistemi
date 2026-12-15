@@ -66,6 +66,8 @@ public static class Ek16Schema
                 Aliases = new[] { "staj bitiş tarihi", "bitiş tarihi", "stajın bitiş tarihi" }, InputType = "date" },
         new() { Key = "staj_gun_sayisi", Label = "Staj Gün Sayısı", Group = GroupInternship, Kind = "int",
                 Aliases = new[] { "staj gün sayısı", "gün sayısı", "staj süresi", "toplam gün" }, InputType = "number" },
+        new() { Key = "teslim_tarihi", Label = "Belge Teslim Tarihi", Group = GroupInternship, Kind = "date", Required = false,
+                Aliases = new[] { "teslim tarihi", "belge teslim tarihi", "başvuru tarihi", "düzenleme tarihi" }, InputType = "date" },
 
         // --- İşyeri ---
         new() { Key = "firma_adi", Label = "İşyeri / Firma Adı", Group = GroupCompany,
@@ -83,6 +85,9 @@ public static class Ek16Schema
                 SectionAliases = new[] { "e-posta", "e-mail", "eposta" } },
         new() { Key = "muhendis_sayisi", Label = "Mühendis Sayısı", Group = GroupCompany, Kind = "int",
                 Aliases = new[] { "mühendis sayısı", "çalışan mühendis sayısı" }, InputType = "number" },
+        new() { Key = "muhendis_bolumu", Label = "Mühendisin Mezun Olduğu Bölüm", Group = GroupCompany, Required = false,
+                Aliases = new[] { "mühendisin mezun olduğu bölüm", "mezun olduğu bölüm", "mühendis bölümü", "yetkili bölümü" },
+                Placeholder = "5'ten az mühendis varsa zorunlu (Örn. Yazılım Mühendisliği)" },
         new() { Key = "yetkili_ad_soyad", Label = "Yetkili Adı Soyadı", Group = GroupCompany,
                 Aliases = new[] { "yetkili adı soyadı", "işveren adı soyadı", "onaylayan yetkili", "yetkilinin adı soyadı" },
                 SectionAliases = new[] { "adı soyadı", "ad soyad" } },

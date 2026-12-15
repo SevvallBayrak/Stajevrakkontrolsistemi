@@ -64,7 +64,35 @@ public sealed class ApplicationListVm
     public List<Application> Applications { get; init; }
     public string Status { get; init; }
     public string Query { get; init; }
+    public string AcademicYear { get; init; }
+    public string Semester { get; init; }
+    public string DocKind { get; init; }
+    public string ReportFilter { get; init; }
+    public string StartFrom { get; init; }
+    public string StartTo { get; init; }
+    public List<string> AvailableYears { get; init; } = new();
     public Dictionary<DocumentStatus, int> Counts { get; init; }
+    public bool ShowSelection { get; init; }
+}
+
+public sealed class AdminReportsVm
+{
+    public int TotalSubmitted { get; init; }
+    public int CompletedCount { get; init; }
+    public int ApprovedWaitingCount { get; init; }
+    public int OcrCount { get; init; }
+    public int GoogleFormCount { get; init; }
+    public Dictionary<DocumentStatus, int> StatusCounts { get; init; } = new();
+    public Dictionary<string, int> DocKindCounts { get; init; } = new();
+    public Dictionary<string, int> RuleFailCounts { get; init; } = new();
+    public List<(string Company, int Count)> TopCompanies { get; init; } = new();
+    public List<string> AvailableYears { get; init; } = new();
+    public List<Application> Applications { get; init; } = new();
+    public string AcademicYear { get; init; }
+    public string Semester { get; init; }
+    public string DocKind { get; init; }
+    public string ReportFilter { get; init; }
+    public string Query { get; init; }
 }
 
 public sealed class DatasetVm

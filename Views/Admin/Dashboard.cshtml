@@ -4,7 +4,7 @@
     var max = Math.Max(1, Model.Counts.Values.Max());
 }
 <div class="page-head">
-    <div><div class="eyebrow">Yönetim paneli</div><h1>Genel bakış</h1><p>Başvuruların durumu, veri seti ve güvenlik özetleri.</p></div>
+    <div><h1>Genel bakış</h1><p>Başvuruların durumu, veri seti ve güvenlik özetleri.</p></div>
     <div class="actions">
         <a class="btn btn-ghost" asp-action="Dataset">@Ui.Icon("database") Veri seti yükle</a>
         <a class="btn btn-primary" asp-action="Applications">@Ui.Icon("file") Başvurular</a>
@@ -18,7 +18,7 @@
     <div class="card stat"><div class="label">Veri seti</div><div class="value">@Model.DatasetCount</div><div class="hint">öğrenci kaydı</div></div>
 </div>
 
-<div class="split">
+<div class="split dashboard-split">
     <div class="card">
         <div class="card-head"><div><h2>Son hareketler</h2><p>En son güncellenen başvurular</p></div><a asp-action="Applications" class="btn btn-sm btn-ghost">Tümü @Ui.Icon("arrow-right")</a></div>
         <partial name="_AppTable" model="Model.Recent" />

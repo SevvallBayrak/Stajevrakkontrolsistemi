@@ -56,6 +56,11 @@ public class ApplicationEntity
     public string StajGunleri { get; set; }       // seçilen günler (JSON)
     public string GoogleFormUrl { get; set; }
     public string AdminNote { get; set; }
+    public bool SubmittedToAdmin { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public bool GoogleFormSubmitted { get; set; }
+    public DateTime? GoogleFormSubmittedAt { get; set; }
+    public string GoogleFormLog { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? CompletedAt { get; set; }

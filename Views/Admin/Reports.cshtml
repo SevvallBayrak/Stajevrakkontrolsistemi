@@ -1,0 +1,110 @@
+@model AdminReportsVm
+@{
+    ViewData["Title"] = "Raporlar";
+    ViewData["ActiveMenu"] = "Reports";
+    var maxStatus = Math.Max(1, Model.StatusCounts.Values.DefaultIfEmpty(1).Max());
+    var maxKind = Math.Max(1, Model.DocKindCounts.Values.DefaultIfEmpty(1).Max());
+    var hasFilter = !string.IsNullOrEmpty(Model.Query) || !string.IsNullOrEmpty(Model.AcademicYear) ||
+                    !string.IsNullOrEmpty(Model.Semester) || !string.IsNullOrEmpty(Model.DocKind) ||
+                    !string.IsNullOrEmpty(Model.ReportFilter);
+}
+<div class="page-head">
+    <div>
+        <h1>Raporlar ve Veri Filtreleme</h1>
+        <p>Hocaya gönderilen başvuruların analiz özeti, OCR kullanımı, kural dağılımları ve CSV dışa aktarımı.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-dark" asp-action="ExportReportsCsv" asp-route-q="@Model.Query" asp-route-yil="@Model.AcademicYear" asp-route-yariyil="@Model.Semester" asp-route-tur="@Model.DocKind" asp-route-rapor="@Model.ReportFilter">@Ui.Icon("download") CSV Raporu İndir</a>
+    </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:22px">
+    <div class="card stat dark"><div class="label">Hocaya Gelen</div><div class="value">@Model.TotalSubmitted</div><div class="hint">doğrulanmış başvuru</div></div>
+    <div class="card stat"><div class="label">Tamamlandı</div><div class="value" style="color:var(--ok)">@Model.CompletedCount</div><div class="hint">@Model.ApprovedWaitingCount onay bekliyor</div></div>
+    <div class="card stat"><div class="label">OCR Okunan</div><div class="value">@Model.OcrCount</div><div class="hint">görüntü / taranmış PDF</div></div>
+    <div class="card stat"><div class="label">Google Form</div><div class="value">@Model.GoogleFormCount</div><div class="hint">otomatik kaydedilen</div></div>
+</div>
+
+<div class="grid grid-3" style="margin-bottom:22px">
+    <div class="card">
+        <div class="card-head"><h3>Statü Dağılımı</h3></div>
+        <div class="card-body bars">
+            @foreach (var s in Enum.GetValues<DocumentStatus>().Where(x => x != DocumentStatus.TASLAK))
+            {
+                var c = Model.StatusCounts.TryGetValue(s, out var n) ? n : 0;
+                var pct = (c * 100.0 / maxStatus).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                <div class="row"><span>@s.Label()</span><div class="track"><div class="fill @(s == DocumentStatus.HATALI_EKSIK ? "red" : "")" style="width:@(pct)%"></div></div><span class="n">@c</span></div>
+            }
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head"><h3>Belge Türleri</h3></div>
+        <div class="card-body bars">
+            @foreach (var kv in Model.DocKindCounts)
+            {
+                var pct = (kv.Value * 100.0 / maxKind).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                <div class="row"><span>@kv.Key</span><div class="track"><div class="fill" style="width:@(pct)%"></div></div><span class="n">@kv.Value</span></div>
+            }
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head"><h3>En Çok Başvurulan Firmalar</h3></div>
+        <div class="card-body">
+            @if (Model.TopCompanies.Count == 0)
+            {
+                <p class="muted small" style="margin:0">Henüz firma verisi yok.</p>
+            }
+            else
+            {
+                <dl class="kv">
+                    @foreach (var c in Model.TopCompanies)
+                    {
+                        <dt>@c.Company</dt><dd><strong>@c.Count</strong> başvuru</dd>
+                    }
+                </dl>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h2>Filtrelenmiş Başvuru Raporu</h2><p>@Model.Applications.Count kayıt listeleniyor</p></div></div>
+    <form class="toolbar filter-bar" method="get" asp-action="Reports">
+        <div class="input-icon filter-search">@Ui.Icon("search")<input class="input" name="q" value="@Model.Query" placeholder="Öğrenci, no veya firma ara…"></div>
+        <div class="filter-controls">
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.AcademicYear) ? "" : "is-active")" name="yil">
+                <option value="">Tüm Yıllar</option>
+                @foreach (var y in Model.AvailableYears)
+                {
+                    <option value="@y" selected="@(Model.AcademicYear == y)">@y</option>
+                }
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.Semester) ? "" : "is-active")" name="yariyil">
+                <option value="">Tüm Yarıyıllar</option>
+                @foreach (var s in new[] { "Güz", "Bahar", "Yaz" })
+                {
+                    <option value="@s" selected="@(Model.Semester == s)">@s</option>
+                }
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.DocKind) ? "" : "is-active")" name="tur">
+                <option value="">Tüm Formatlar</option>
+                <option value="word" selected="@(Model.DocKind == "word")">Word</option>
+                <option value="pdf" selected="@(Model.DocKind == "pdf")">PDF</option>
+                <option value="image" selected="@(Model.DocKind == "image")">Görüntü (OCR)</option>
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.ReportFilter) ? "" : "is-active")" name="rapor">
+                <option value="">Tüm Raporlar</option>
+                <option value="ready" selected="@(Model.ReportFilter == "ready")">Teslime Hazır</option>
+                <option value="ocr" selected="@(Model.ReportFilter == "ocr")">OCR Okunanlar</option>
+                <option value="gf_ok" selected="@(Model.ReportFilter == "gf_ok")">Google Form Gönderilen</option>
+                <option value="gf_wait" selected="@(Model.ReportFilter == "gf_wait")">Google Form Bekleyen</option>
+            </select>
+            <button class="btn btn-dark btn-sm">Filtrele</button>
+            @if (hasFilter)
+            {
+                <a class="btn btn-ghost btn-sm" asp-action="Reports">Temizle</a>
+            }
+        </div>
+    </form>
+    <partial name="_AppTable" model="Model.Applications" />
+</div>

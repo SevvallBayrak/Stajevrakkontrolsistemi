@@ -144,6 +144,7 @@ public sealed class Admin : User
         new MenuItem("Admin", "Dashboard", "Genel Bakış", "grid"),
         new MenuItem("Admin", "Applications", "Başvurular", "file"),
         new MenuItem("Admin", "Completed", "Tamamlandı", "check"),
+        new MenuItem("Admin", "Reports", "Raporlar", "bar-chart"),
         new MenuItem("Admin", "Dataset", "Veri Seti", "database"),
         new MenuItem("Admin", "Users", "Kullanıcılar", "users"),
         new MenuItem("Admin", "LoginLogs", "Giriş Kayıtları", "shield"),
@@ -224,6 +225,8 @@ public class Application
 
     public Application(int id, int studentId, DocumentStatus status, Dictionary<string, string> formData,
                        List<string> stajGunleri, string googleFormUrl, string adminNote,
+                       bool submittedToAdmin, string submittedAt,
+                       bool googleFormSubmitted, string googleFormSubmittedAt, GoogleFormSubmissionResult googleFormResult,
                        string createdAt, string updatedAt, string completedAt)
     {
         Id = id;
@@ -233,6 +236,11 @@ public class Application
         StajGunleri = stajGunleri ?? new();
         GoogleFormUrl = googleFormUrl;
         AdminNote = adminNote;
+        SubmittedToAdmin = submittedToAdmin;
+        SubmittedAt = submittedAt;
+        GoogleFormSubmitted = googleFormSubmitted;
+        GoogleFormSubmittedAt = googleFormSubmittedAt;
+        GoogleFormResult = googleFormResult;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
         CompletedAt = completedAt;
@@ -244,9 +252,29 @@ public class Application
     public List<string> StajGunleri { get; set; }
     public string GoogleFormUrl { get; set; }
     public string AdminNote { get; set; }
+    public bool SubmittedToAdmin { get; private set; }
+    public string SubmittedAt { get; private set; }
+    public bool GoogleFormSubmitted { get; set; }
+    public string GoogleFormSubmittedAt { get; set; }
+    public GoogleFormSubmissionResult GoogleFormResult { get; set; }
     public string CreatedAt { get; }
     public string UpdatedAt { get; set; }
     public string CompletedAt { get; private set; }
+
+    public void MarkSubmittedToAdmin()
+    {
+        if (!SubmittedToAdmin)
+        {
+            SubmittedToAdmin = true;
+            SubmittedAt = TextUtils.NowString();
+        }
+    }
+
+    public void ResetAdminSubmission()
+    {
+        SubmittedToAdmin = false;
+        SubmittedAt = null;
+    }
 
     // İlişkili nesneler (repository tarafından doldurulur)
     public List<Document> Documents { get; set; } = new();
@@ -286,7 +314,11 @@ public class Application
             e.Id, e.StudentId, Enum.Parse<DocumentStatus>(e.Status),
             Json.Read<Dictionary<string, string>>(e.FormData),
             Json.Read<List<string>>(e.StajGunleri),
-            e.GoogleFormUrl, e.AdminNote, TextUtils.Format(e.CreatedAt), TextUtils.Format(e.UpdatedAt),
+            e.GoogleFormUrl, e.AdminNote,
+            e.SubmittedToAdmin, e.SubmittedAt.HasValue ? TextUtils.Format(e.SubmittedAt.Value) : null,
+            e.GoogleFormSubmitted, e.GoogleFormSubmittedAt.HasValue ? TextUtils.Format(e.GoogleFormSubmittedAt.Value) : null,
+            Json.Read<GoogleFormSubmissionResult>(e.GoogleFormLog),
+            TextUtils.Format(e.CreatedAt), TextUtils.Format(e.UpdatedAt),
             e.CompletedAt.HasValue ? TextUtils.Format(e.CompletedAt.Value) : null);
         if (e.Student != null)
         {

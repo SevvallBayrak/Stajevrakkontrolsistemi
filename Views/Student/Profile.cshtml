@@ -3,7 +3,7 @@
     ViewData["Title"] = "Profilim";
     var me = (Student)Context.CurrentUser();
 }
-<div class="page-head"><div><div class="eyebrow">Hesap</div><h1>Profilim</h1><p>Hesap bilgileriniz ve admin veri setindeki kaydınız.</p></div></div>
+<div class="page-head"><div><h1>Profilim</h1><p>Hesap bilgileriniz ve admin veri setindeki kaydınız.</p></div></div>
 <div class="grid grid-2">
     <div class="stack">
         <div class="card">
@@ -15,7 +15,7 @@
                     <dt>E-posta</dt><dd>@me.Email</dd>
                     <dt>Öğrenci No</dt><dd class="mono">@me.StudentNo</dd>
                     <dt>Kimlik No</dt><dd class="mono">@me.TcKimlikNo</dd>
-                    <dt>Rol</dt><dd><span class="role-pill">@me.Role.Code()</span></dd>
+                    <dt>Rol</dt><dd><span class="role-inline"><span class="dot"></span> @me.RoleLabel</span></dd>
                     <dt>Kayıt tarihi</dt><dd>@me.CreatedAt</dd>
                 </dl>
             </div>

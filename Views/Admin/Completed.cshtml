@@ -1,17 +1,53 @@
 @model ApplicationListVm
 @{
     ViewData["Title"] = "Tamamlandı";
+    ViewData["SelectMode"] = true;
+    var hasFilter = !string.IsNullOrEmpty(Model.Query) || !string.IsNullOrEmpty(Model.AcademicYear) ||
+                    !string.IsNullOrEmpty(Model.Semester) || !string.IsNullOrEmpty(Model.DocKind);
 }
 <div class="page-head">
-    <div><div class="eyebrow">Arşiv</div><h1>Tamamlanan belgeler</h1><p>Bu belgeler öğrenciler tarafından değiştirilemez veya silinemez. Güncelleme ve silme yalnızca bu panelden yapılabilir.</p></div>
-    <div class="actions"><button class="btn btn-dark" disabled title="Final aşamasında eklenecek">@Ui.Icon("sparkle") Ek-17 oluştur <span class="tag" style="margin-left:4px">Final</span></button></div>
+    <div>
+        <h1>Tamamlanan belgeler</h1>
+        <p>Bu belgeler öğrenciler tarafından değiştirilemez veya silinemez. Seçili ya da tüm tamamlanan belgelerden otomatik Ek-17 oluşturabilirsiniz.</p>
+    </div>
+    <div class="actions">
+        <button type="submit" form="ek17-batch-form" name="format" value="xlsx" class="btn btn-primary" @(Model.Applications.Count == 0 ? "disabled" : "")>@Ui.Icon("sparkle") Ek-17 Oluştur (.xlsx)</button>
+        <button type="submit" form="ek17-batch-form" name="format" value="docx" class="btn btn-dark" @(Model.Applications.Count == 0 ? "disabled" : "")>@Ui.Icon("download") Ek-17 Word (.docx)</button>
+    </div>
 </div>
 <div class="card">
-    <form class="toolbar" method="get" asp-action="Completed">
-        <div class="input-icon" style="flex:1;max-width:360px">@Ui.Icon("search")<input class="input" name="q" value="@Model.Query" placeholder="Öğrenci adı, numara veya firma ara…"></div>
-        <button class="btn btn-dark btn-sm" style="height:38px">Ara</button>
-        <span style="flex:1"></span>
-        <span class="lock-banner" style="padding:8px 12px;font-size:12.5px">@Ui.Icon("lock") Öğrenci için kilitli</span>
+    <form class="toolbar filter-bar" method="get" asp-action="Completed">
+        <div class="input-icon filter-search">@Ui.Icon("search")<input class="input" name="q" value="@Model.Query" placeholder="Öğrenci adı, no veya firma ara…"></div>
+        <div class="filter-controls">
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.AcademicYear) ? "" : "is-active")" name="yil">
+                <option value="">Tüm Yıllar</option>
+                @foreach (var y in Model.AvailableYears)
+                {
+                    <option value="@y" selected="@(Model.AcademicYear == y)">@y</option>
+                }
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.Semester) ? "" : "is-active")" name="yariyil">
+                <option value="">Tüm Yarıyıllar</option>
+                @foreach (var s in new[] { "Güz", "Bahar", "Yaz" })
+                {
+                    <option value="@s" selected="@(Model.Semester == s)">@s</option>
+                }
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.DocKind) ? "" : "is-active")" name="tur">
+                <option value="">Tüm Formatlar</option>
+                <option value="word" selected="@(Model.DocKind == "word")">Word</option>
+                <option value="pdf" selected="@(Model.DocKind == "pdf")">PDF</option>
+                <option value="image" selected="@(Model.DocKind == "image")">Görüntü (OCR)</option>
+            </select>
+            <button class="btn btn-dark btn-sm">Filtrele</button>
+            @if (hasFilter)
+            {
+                <a class="btn btn-ghost btn-sm" asp-action="Completed">Temizle</a>
+            }
+            <span class="lock-banner" style="height:34px;padding:0 10px;font-size:12px">@Ui.Icon("lock") Öğrenci için kilitli</span>
+        </div>
     </form>
-    <partial name="_AppTable" model="Model.Applications" />
+    <form method="post" asp-action="GenerateEk17Batch" id="ek17-batch-form">
+        <partial name="_AppTable" model="Model.Applications" />
+    </form>
 </div>

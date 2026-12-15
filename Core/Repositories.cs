@@ -331,22 +331,64 @@ public sealed class ApplicationRepository : BaseRepository<ApplicationEntity, Ap
             .AsEnumerable().Select(ToModel).ToList();
     }
 
-    public List<Application> Search(string status = null, string q = null, bool excludeCompleted = false)
+    public List<Application> Search(string status = null, string q = null, bool excludeCompleted = false,
+                                    bool onlySubmittedToAdmin = false, string academicYear = null, string semester = null,
+                                    string docKind = null, string reportFilter = null, string startFrom = null, string startTo = null)
     {
         using var db = Factory.Create();
         var query = ListQuery(db);
+        var done = DocumentStatus.TAMAMLANDI.ToString();
+        if (onlySubmittedToAdmin)
+            query = query.Where(a => a.SubmittedToAdmin || a.Status == done);
         if (!string.IsNullOrEmpty(status))
             query = query.Where(a => a.Status == status);
         if (excludeCompleted)
-        {
-            var done = DocumentStatus.TAMAMLANDI.ToString();
             query = query.Where(a => a.Status != done);
-        }
         if (!string.IsNullOrEmpty(q))
             query = query.Where(a => a.Student.FullName.Contains(q) ||
                                      (a.Student.StudentNo != null && a.Student.StudentNo.Contains(q)) ||
                                      a.FormData.Contains(q));
-        return query.OrderByDescending(a => a.UpdatedAt).AsEnumerable().Select(ToModel).ToList();
+
+        var list = query.OrderByDescending(a => a.UpdatedAt).AsEnumerable().Select(ToModel);
+
+        if (!string.IsNullOrWhiteSpace(academicYear))
+            list = list.Where(a => string.Equals(a.Field("ogretim_yili"), academicYear.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(semester))
+            list = list.Where(a => string.Equals(a.Field("yariyil"), semester.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(docKind))
+        {
+            var dk = docKind.Trim().ToLowerInvariant();
+            list = list.Where(a => dk switch
+            {
+                "word" => a.CurrentDocument?.Extension is ".docx" or ".doc",
+                "pdf" => a.CurrentDocument?.Extension == ".pdf",
+                "image" => a.CurrentDocument?.Extension is ".jpg" or ".jpeg" or ".png",
+                "none" => a.CurrentDocument == null,
+                _ => true
+            });
+        }
+        if (!string.IsNullOrWhiteSpace(reportFilter))
+        {
+            var rf = reportFilter.Trim().ToLowerInvariant();
+            list = list.Where(a => rf switch
+            {
+                "ready" => a.CurrentDocument?.Report?.Ready == true,
+                "problem" => a.CurrentDocument?.Report != null && !a.CurrentDocument.Report.Ready && !a.CurrentDocument.Report.ManualReview,
+                "manual" => a.CurrentDocument?.Report?.ManualReview == true,
+                "ocr" => a.CurrentDocument?.Report?.OcrUsed == true,
+                "gf_ok" => a.GoogleFormSubmitted,
+                "gf_wait" => !string.IsNullOrWhiteSpace(a.GoogleFormUrl) && !a.GoogleFormSubmitted,
+                _ => true
+            });
+        }
+        var dFrom = TextUtils.ParseDate(startFrom);
+        if (dFrom.HasValue)
+            list = list.Where(a => (TextUtils.ParseDate(a.Field("staj_baslangic")) ?? DateTime.MinValue) >= dFrom.Value);
+        var dTo = TextUtils.ParseDate(startTo);
+        if (dTo.HasValue)
+            list = list.Where(a => (TextUtils.ParseDate(a.Field("staj_baslangic")) ?? DateTime.MaxValue) <= dTo.Value);
+
+        return list.ToList();
     }
 
     public int Create(int studentId, Dictionary<string, string> formData, List<string> stajGunleri, string googleFormUrl)
@@ -378,6 +420,11 @@ public sealed class ApplicationRepository : BaseRepository<ApplicationEntity, Ap
         entity.StajGunleri = Json.Write(app.StajGunleri);
         entity.GoogleFormUrl = app.GoogleFormUrl;
         entity.AdminNote = app.AdminNote;
+        entity.SubmittedToAdmin = app.SubmittedToAdmin;
+        entity.SubmittedAt = TextUtils.ParseDateTime(app.SubmittedAt);
+        entity.GoogleFormSubmitted = app.GoogleFormSubmitted;
+        entity.GoogleFormSubmittedAt = TextUtils.ParseDateTime(app.GoogleFormSubmittedAt);
+        entity.GoogleFormLog = app.GoogleFormResult == null ? null : Json.Write(app.GoogleFormResult);
         entity.CompletedAt = TextUtils.ParseDateTime(app.CompletedAt);
         entity.UpdatedAt = DateTime.Now;
         db.SaveChanges();
@@ -420,11 +467,17 @@ public sealed class ApplicationRepository : BaseRepository<ApplicationEntity, Ap
             .ToList();
     }
 
-    public Dictionary<DocumentStatus, int> StatusCounts()
+    public Dictionary<DocumentStatus, int> StatusCounts(bool onlySubmittedToAdmin = false)
     {
         var counts = Enum.GetValues<DocumentStatus>().ToDictionary(s => s, _ => 0);
         using var db = Factory.Create();
-        var rows = db.Applications.GroupBy(a => a.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToList();
+        var query = db.Applications.AsQueryable();
+        if (onlySubmittedToAdmin)
+        {
+            var done = DocumentStatus.TAMAMLANDI.ToString();
+            query = query.Where(a => a.SubmittedToAdmin || a.Status == done);
+        }
+        var rows = query.GroupBy(a => a.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToList();
         foreach (var r in rows)
             if (DocumentStatusExtensions.TryParseStatus(r.Status, out var s))
                 counts[s] = r.Count;

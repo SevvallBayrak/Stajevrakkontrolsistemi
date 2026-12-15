@@ -42,6 +42,8 @@ public static class Ui
         ["id"] = "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"11\" r=\"2.5\"/><path d=\"M5.5 16c.5-1.5 2-2.5 3.5-2.5s3 1 3.5 2.5M15 10h3M15 13h3\"/>",
         ["layers"] = "<path d=\"m12 3 9 5-9 5-9-5z\"/><path d=\"m3 13 9 5 9-5\"/>",
         ["sparkle"] = "<path d=\"M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6\"/>",
+        ["bar-chart"] = "<path d=\"M4 20h16M7 16v-5M12 16V7M17 16v-8\"/>",
+        ["send"] = "<path d=\"m22 2-7 20-4-9-9-4z\"/><path d=\"M22 2 11 13\"/>",
     };
 
     public static IHtmlContent Icon(string name, string cls = "") =>

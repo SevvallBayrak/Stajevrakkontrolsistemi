@@ -63,20 +63,6 @@
             </div>
         </aside>
         <div class="main">
-            <header class="topbar">
-                <div class="crumbs">
-                    @if (IsSectionDefined("Crumbs"))
-                    {
-                        @RenderSection("Crumbs")
-                    }
-                    else
-                    {
-                        <strong>@ViewData["Title"]</strong>
-                    }
-                </div>
-                <div class="spacer"></div>
-                <span class="role-pill @(isAdmin ? "admin" : "")">@me.Role.Code()</span>
-            </header>
             <main class="content">
                 @RenderBody()
             </main>
@@ -85,10 +71,6 @@
 }
 else
 {
-    if (IsSectionDefined("Crumbs"))
-    {
-        IgnoreSection("Crumbs");
-    }
     @RenderBody()
 }
 

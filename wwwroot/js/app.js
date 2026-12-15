@@ -136,5 +136,54 @@
     });
   });
 
+  /* ---------------- Bölüm 6.5 Mühendis sayısı < 5 uyarısı ---------------- */
+  const engInput = $("#muhendis_sayisi"), engWarn = $("#eng-warn-box"), engDeptWrap = $("#field-muhendis_bolumu");
+  function syncEngWarning() {
+    if (!engInput || !engWarn) return;
+    const raw = (engInput.value || "").trim();
+    const val = parseInt(raw, 10);
+    const show = raw.length > 0 && !Number.isNaN(val) && val >= 1 && val < 5;
+    engWarn.style.display = show ? "" : "none";
+    if (engDeptWrap) engDeptWrap.classList.toggle("warn-highlight", show);
+  }
+  if (engInput) {
+    engInput.addEventListener("input", syncEngWarning);
+    engInput.addEventListener("change", syncEngWarning);
+    syncEngWarning();
+  }
+
+  /* ---------------- Bölüm 6.3 30 gün teslim süresi ipucu ---------------- */
+  const startInput = $("#staj_baslangic"), subInput = $("#teslim_tarihi"), dlHint = $("#deadline-hint");
+  function syncDeadlineHint() {
+    if (!startInput || !dlHint) return;
+    if (!startInput.value) { dlHint.innerHTML = ""; return; }
+    const start = new Date(startInput.value + "T00:00:00");
+    const sub = subInput && subInput.value ? new Date(subInput.value + "T00:00:00") : new Date();
+    sub.setHours(0, 0, 0, 0);
+    const diff = Math.round((start - sub) / 86400000);
+    if (diff < 30) {
+      const rec = new Date(start.getTime() - 30 * 86400000);
+      const dd = String(rec.getDate()).padStart(2, "0");
+      const mm = String(rec.getMonth() + 1).padStart(2, "0");
+      const yyyy = rec.getFullYear();
+      dlHint.innerHTML = `<span style="color:var(--red-600);font-weight:600">Fark ${diff} gün (&lt; 30 gün). Önerilen en geç teslim tarihi: ${dd}.${mm}.${yyyy}</span>`;
+    } else {
+      dlHint.innerHTML = `<span style="color:var(--ok)">Teslim tarihi ile başlangıç arasında ${diff} gün var (≥ 30 gün, uygun).</span>`;
+    }
+  }
+  if (startInput) {
+    startInput.addEventListener("change", syncDeadlineHint);
+    subInput && subInput.addEventListener("change", syncDeadlineHint);
+    syncDeadlineHint();
+  }
+
+  /* ---------------- Tamamlandı Ek-17 toplu seçim ---------------- */
+  const selectAll = $("#select-all-apps");
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      $$(".row-check").forEach((cb) => { cb.checked = selectAll.checked; });
+    });
+  }
+
   function escapeHtml(s) { return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 })();

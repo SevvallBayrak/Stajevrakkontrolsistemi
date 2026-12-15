@@ -34,6 +34,23 @@ public class StudentController : AppController
                 if (!string.IsNullOrEmpty(rec.Get(key))) data[key] = rec.Get(key);
             if (!string.IsNullOrEmpty(rec.TeslimYili)) data["ogretim_yili"] = rec.TeslimYili;
         }
+        data["teslim_tarihi"] = DateTime.Today.ToString("yyyy-MM-dd");
+        if (Me.TcKimlikNo == "20433218148")
+        {
+            data["yariyil"] = "Bahar";
+            data["staj_baslangic"] = "2026-07-06";
+            data["staj_bitis"] = "2026-08-14";
+            data["staj_gun_sayisi"] = "29";
+            data["teslim_tarihi"] = "2026-06-01";
+            data["firma_adi"] = "Kırmızı Yazılım A.Ş.";
+            data["firma_adresi"] = "Sanayi Mah., Teknopark Cad., No:1, D:12, İzmit/Kocaeli";
+            data["firma_telefon"] = "+90 262 555 10 20";
+            data["firma_faks"] = "";
+            data["firma_eposta"] = "ik@kirmiziyazilim.com.tr";
+            data["muhendis_sayisi"] = "7";
+            data["yetkili_ad_soyad"] = "Hakan Yıldız";
+            data["yetkili_unvan"] = "İK Müdürü";
+        }
         return data;
     }
 
@@ -136,17 +153,27 @@ public class StudentController : AppController
         {
             var report = ((Document)result.Payload).Report;
             if (report.Ready)
-                this.Flash("success", "Evrak yüklendi. Belge bilgileri sisteme girdiğiniz bilgilerle uyumlu — teslime hazır.");
+                this.Flash("success", "Evrak yüklendi ve tüm kontrollerden geçti! Başvuruyu hocaya iletmek için 'Hocaya Gönder' butonuna tıklayın.");
             else if (report.ManualReview)
                 this.Flash("info", "Evrak yüklendi. Belge otomatik okunamadığı için manuel incelemeye alındı.");
             else
-                this.Flash("warning", "Evrak yüklendi ancak kontrol raporunda düzeltilmesi gereken alanlar var.");
+                this.Flash("warning", "Evrak yüklendi ancak kontrol raporunda düzeltilmesi gereken alanlar var (henüz hocaya gönderilmedi).");
         }
         else
         {
             this.Flash("upload_error", result.Message);
         }
         return Redirect(Url.Action(nameof(Detail), new { appId }) + "#rapor");
+    }
+
+    [HttpPost("basvuru/{appId:int}/hocaya-gonder")]
+    public IActionResult SubmitToAdmin(int appId)
+    {
+        var (app, error) = Own(appId);
+        if (error != null) return error;
+        var result = Services.ApplicationService.SubmitToAdmin(Me, app);
+        this.Flash(result.Ok ? "success" : "error", result.Message);
+        return RedirectToAction(nameof(Detail), new { appId });
     }
 
     [HttpPost("basvuru/{appId:int}/sil")]

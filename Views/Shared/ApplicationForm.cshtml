@@ -8,26 +8,10 @@
     var backUrl = Model.IsNew ? Url.Action("Dashboard", "Student") : Url.Action("Detail", controller, new { appId = app.Id });
     var groupIndex = 0;
 }
-@section Crumbs {
-    @if (Model.AdminMode)
-    {
-        <a asp-controller="Admin" asp-action="Applications">Başvurular</a> <span>/</span> <a href="@backUrl">#@app.Id</a> <span>/</span> <strong>Düzenle</strong>
-    }
-    else if (!Model.IsNew)
-    {
-        <a asp-controller="Student" asp-action="Dashboard">Panelim</a> <span>/</span> <a href="@backUrl">Başvuru #@app.Id</a> <span>/</span> <strong>Düzenle</strong>
-    }
-    else
-    {
-        <a asp-controller="Student" asp-action="Dashboard">Panelim</a> <span>/</span> <strong>Yeni Başvuru</strong>
-    }
-}
-
 <div class="page-head">
     <div>
-        <div class="eyebrow">Ek-16 · Staj Başvuru Formu</div>
         <h1>@(Model.IsNew ? "Başvuru bilgilerini girin" : "Başvuru bilgilerini düzenleyin")</h1>
-        <p>Bu bilgiler sistemde saklanır ve yüklediğiniz Ek-16 belgesinden okunan değerlerle karşılaştırılır. Belgede yazanlarla <strong>birebir aynı</strong> girmeniz gerekir.</p>
+        <p>Bu bilgiler sistemde saklanır ve yüklediğiniz Ek-16 belgesinden okunan değerlerle karşılaştırılır. Tüm Bölüm 6 kurallarına uygun ve belgedekilerle <strong>birebir aynı</strong> girmeniz gerekir.</p>
     </div>
 </div>
 
@@ -52,7 +36,7 @@
                     {
                         var value = Model.Value(f.Key);
                         var mono = (f.Kind is "digits" or "phone" or "int") ? "mono" : "";
-                        <div class="field @(f.InputType == "textarea" ? "full" : "")">
+                        <div class="field @(f.InputType == "textarea" ? "full" : "")" id="field-@f.Key">
                             <label for="@f.Key">@f.Label
                                 @if (f.Required)
                                 {
@@ -60,7 +44,7 @@
                                 }
                                 else
                                 {
-                                    <span class="muted small">(isteğe bağlı)</span>
+                                    <span class="muted small">(isteğe bağlı / koşullu)</span>
                                 }
                             </label>
                             @if (f.InputType == "select")
@@ -85,6 +69,27 @@
                             {
                                 <input class="input @mono" id="@f.Key" name="@f.Key" type="@f.InputType" value="@value" placeholder="@f.Placeholder" min="@(f.InputType == "number" ? "0" : null)">
                             }
+                            @if (f.Key == "ikametgah_adresi" || f.Key == "firma_adresi")
+                            {
+                                <span class="help">Sıra: Mahalle, Cadde/Sokak, Bina No (No:), Daire No (D:), İlçe/İl</span>
+                            }
+                            @if (f.Key == "teslim_tarihi")
+                            {
+                                <div id="deadline-hint" class="help" style="margin-top:4px"></div>
+                            }
+                        </div>
+                    }
+
+                    @if (group == Ek16Schema.GroupCompany)
+                    {
+                        <div class="field full" id="eng-warn-box" style="display:none">
+                            <div class="alert warn">
+                                @Ui.Icon("alert")
+                                <div>
+                                    <strong>Bölüm 6.5 Uyarısı: Mühendis sayısı 5'in altında!</strong>
+                                    <div class="small" style="margin-top:2px">İşyerinde 5'ten az mühendis çalıştığı için yukarıdaki <strong>"Mühendisin Mezun Olduğu Bölüm"</strong> alanını mutlaka doldurmanız gerekmektedir.</div>
+                                </div>
+                            </div>
                         </div>
                     }
 
@@ -114,11 +119,17 @@
         }
 
         <div class="form-section">
-            <div class="form-section-head"><span class="num">@(Ek16Schema.Groups.Length + 1)</span><h2>Staj Evrağı Teslim Formu</h2></div>
+            <div class="form-section-head"><span class="num">@(Ek16Schema.Groups.Length + 1)</span><h2>Staj Evrağı Teslim Formu (Google Form)</h2></div>
             <div class="field">
                 <label for="google_form_url">Google Form URL'si <span class="muted small">(isteğe bağlı)</span></label>
                 <div class="input-icon">@Ui.Icon("link")<input class="input @(Model.UrlError != null ? "invalid" : "")" id="google_form_url" name="google_form_url" value="@Model.Url" placeholder="https://docs.google.com/forms/d/e/…/viewform"></div>
-                <span class="help">Belge Tamamlandı statüsüne geçtiğinde bilgiler bu forma otomatik kaydedilecektir (final aşaması).</span>
+                <span class="help">Belge <strong>Tamamlandı</strong> statüsüne geçtiğinde sistem bu Google Form'u okuyup uyumlu sütunları otomatik doldurarak kaydeder.</span>
+                <div class="alert info" style="margin-top:10px">
+                    @Ui.Icon("info")
+                    <div class="small">
+                        <strong>Google Form'da bulunması önerilen sütunlar:</strong> Adı Soyadı, T.C. Kimlik No, Öğrenci No, Bölümü, Öğretim Yılı, Yarıyıl, Telefon, E-posta, İkametgâh Adresi, Sağlık Yardımı Statüsü, Staj Başlangıç/Bitiş Tarihi, Staj Gün Sayısı, İşyeri/Firma Adı, İşyeri Adresi, Yetkili Adı Soyadı.
+                    </div>
+                </div>
             </div>
         </div>
     </div>

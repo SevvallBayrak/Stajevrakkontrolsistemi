@@ -3,30 +3,63 @@
     ViewData["Title"] = "Başvurular";
     var activeTotal = Model.Counts.Values.Sum() - Model.Counts[DocumentStatus.TAMAMLANDI];
     var q = string.IsNullOrEmpty(Model.Query) ? null : Model.Query;
+    var hasFilter = q != null || !string.IsNullOrEmpty(Model.AcademicYear) || !string.IsNullOrEmpty(Model.Semester) ||
+                    !string.IsNullOrEmpty(Model.DocKind) || !string.IsNullOrEmpty(Model.ReportFilter);
 }
 <div class="page-head">
-    <div><div class="eyebrow">Başvuru yönetimi</div><h1>Başvurular</h1><p>Devam eden tüm başvurular. Tamamlanan belgeler ayrı sekmede listelenir.</p></div>
+    <div>
+        <h1>Başvurular</h1>
+        <p>Yalnızca Ek-16 belgesi ve manuel bilgileri tamamen uyumlu olup öğrenci tarafından <strong>"Hocaya Gönder"</strong> ile iletilen başvurular burada listelenir.</p>
+    </div>
 </div>
 <div class="card">
     <div class="tabs">
-        <a asp-action="Applications" asp-route-q="@q" class="@(string.IsNullOrEmpty(Model.Status) ? "active" : "")">Tümü <span class="n">@activeTotal</span></a>
+        <a asp-action="Applications" asp-route-q="@q" asp-route-yil="@Model.AcademicYear" asp-route-yariyil="@Model.Semester" asp-route-tur="@Model.DocKind" asp-route-rapor="@Model.ReportFilter" class="@(string.IsNullOrEmpty(Model.Status) ? "active" : "")">Tümü <span class="n">@activeTotal</span></a>
         @foreach (var s in Enum.GetValues<DocumentStatus>().Where(x => x != DocumentStatus.TAMAMLANDI))
         {
-            <a asp-action="Applications" asp-route-statu="@s.ToString()" asp-route-q="@q" class="@(Model.Status == s.ToString() ? "active" : "")">@s.Label() <span class="n">@Model.Counts[s]</span></a>
+            <a asp-action="Applications" asp-route-statu="@s.ToString()" asp-route-q="@q" asp-route-yil="@Model.AcademicYear" asp-route-yariyil="@Model.Semester" asp-route-tur="@Model.DocKind" asp-route-rapor="@Model.ReportFilter" class="@(Model.Status == s.ToString() ? "active" : "")">@s.Label() <span class="n">@Model.Counts[s]</span></a>
         }
-        <a asp-action="Completed">@Ui.Icon("check") Tamamlandı <span class="n">@Model.Counts[DocumentStatus.TAMAMLANDI]</span></a>
+        <a asp-action="Completed" class="tab-archive">@Ui.Icon("check") Tamamlandı <span class="n">@Model.Counts[DocumentStatus.TAMAMLANDI]</span></a>
     </div>
-    <form class="toolbar" method="get" asp-action="Applications">
+    <form class="toolbar filter-bar" method="get" asp-action="Applications">
         @if (!string.IsNullOrEmpty(Model.Status))
         {
             <input type="hidden" name="statu" value="@Model.Status">
         }
-        <div class="input-icon" style="flex:1;max-width:360px">@Ui.Icon("search")<input class="input" name="q" value="@Model.Query" placeholder="Öğrenci adı, numara veya firma ara…"></div>
-        <button class="btn btn-dark btn-sm" style="height:38px">Ara</button>
-        @if (q != null)
-        {
-            <a class="btn btn-ghost btn-sm" style="height:38px" asp-action="Applications" asp-route-statu="@Model.Status">Temizle</a>
-        }
+        <div class="input-icon filter-search">@Ui.Icon("search")<input class="input" name="q" value="@Model.Query" placeholder="Öğrenci adı, no veya firma ara…"></div>
+        <div class="filter-controls">
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.AcademicYear) ? "" : "is-active")" name="yil">
+                <option value="">Tüm Yıllar</option>
+                @foreach (var y in Model.AvailableYears)
+                {
+                    <option value="@y" selected="@(Model.AcademicYear == y)">@y</option>
+                }
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.Semester) ? "" : "is-active")" name="yariyil">
+                <option value="">Tüm Yarıyıllar</option>
+                @foreach (var s in new[] { "Güz", "Bahar", "Yaz" })
+                {
+                    <option value="@s" selected="@(Model.Semester == s)">@s</option>
+                }
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.DocKind) ? "" : "is-active")" name="tur">
+                <option value="">Tüm Formatlar</option>
+                <option value="word" selected="@(Model.DocKind == "word")">Word</option>
+                <option value="pdf" selected="@(Model.DocKind == "pdf")">PDF</option>
+                <option value="image" selected="@(Model.DocKind == "image")">Görüntü (OCR)</option>
+            </select>
+            <select class="input filter-select @(string.IsNullOrEmpty(Model.ReportFilter) ? "" : "is-active")" name="rapor">
+                <option value="">Tüm Raporlar</option>
+                <option value="ready" selected="@(Model.ReportFilter == "ready")">Teslime Hazır</option>
+                <option value="ocr" selected="@(Model.ReportFilter == "ocr")">OCR Okunanlar</option>
+                <option value="problem" selected="@(Model.ReportFilter == "problem")">Sorunlu</option>
+            </select>
+            <button class="btn btn-dark btn-sm">Filtrele</button>
+            @if (hasFilter)
+            {
+                <a class="btn btn-ghost btn-sm" asp-action="Applications" asp-route-statu="@Model.Status">Temizle</a>
+            }
+        </div>
     </form>
     <partial name="_AppTable" model="Model.Applications" />
 </div>

@@ -1,12 +1,28 @@
 @model List<Application>
+@{
+    var selectMode = (ViewData["SelectMode"] as bool?) == true;
+    var cols = selectMode ? 10 : 9;
+}
 <div class="table-wrap">
     <table class="table">
-        <thead><tr><th>#</th><th>Öğrenci</th><th>Firma</th><th>Staj tarihleri</th><th>Evrak</th><th>Rapor</th><th>Statü</th><th>Güncelleme</th><th></th></tr></thead>
+        <thead>
+            <tr>
+                @if (selectMode)
+                {
+                    <th style="width:36px"><input type="checkbox" id="select-all-apps" title="Tümünü seç"></th>
+                }
+                <th>#</th><th>Öğrenci</th><th>Firma</th><th>Staj tarihleri</th><th>Evrak</th><th>Rapor</th><th>Statü</th><th>Güncelleme</th><th></th>
+            </tr>
+        </thead>
         <tbody>
         @foreach (var a in Model)
         {
             var d = a.CurrentDocument;
             <tr>
+                @if (selectMode)
+                {
+                    <td><input type="checkbox" class="row-check" name="appIds" value="@a.Id"></td>
+                }
                 <td class="mono muted">@a.Id</td>
                 <td><div class="person"><div class="avatar">@(string.IsNullOrEmpty(a.StudentName) ? "?" : a.StudentName.Substring(0, 1))</div><div><strong>@a.StudentName</strong><span class="small muted mono">@a.StudentNo</span></div></div></td>
                 <td>@Ui.OrDash(a.Field("firma_adi"))</td>
@@ -15,6 +31,10 @@
                     @if (d != null)
                     {
                         <span class="tag">@d.KindLabel</span>
+                        @if (d.Report?.OcrUsed == true)
+                        {
+                            <span class="tag" style="margin-left:4px">OCR</span>
+                        }
                     }
                     else
                     {
@@ -36,7 +56,7 @@
                     }
                     else
                     {
-                        <span class="st mismatch">@Ui.Icon("x-circle") @d.Report.ProblemCount sorun</span>
+                        <span class="st mismatch">@Ui.Icon("x-circle") @d.Report.TotalProblems sorun</span>
                     }
                 </td>
                 <td>@Ui.Badge(a.Status)</td>
@@ -46,7 +66,7 @@
         }
         @if (Model.Count == 0)
         {
-            <tr><td colspan="9"><div class="empty">@Ui.Icon("file")<h3>Kayıt bulunamadı</h3><p>Filtreye uyan başvuru yok.</p></div></td></tr>
+            <tr><td colspan="@cols"><div class="empty">@Ui.Icon("file")<h3>Kayıt bulunamadı</h3><p>Filtreye uyan veya hocaya gönderilmiş başvuru yok.</p></div></td></tr>
         }
         </tbody>
     </table>

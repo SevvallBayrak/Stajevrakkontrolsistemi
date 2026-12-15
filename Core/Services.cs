@@ -5,7 +5,7 @@ using StajEvrak.Data;
 
 namespace StajEvrak.Core;
 
-/// <summary>İş mantığı katmanı: başvuru oluşturma, evrak yükleme, analiz ve statü yönetimi.</summary>
+/// <summary>İş mantığı katmanı: başvuru oluşturma, evrak yükleme, analiz, hocaya gönderim ve statü yönetimi.</summary>
 public sealed class OperationResult
 {
     public bool Ok { get; init; }
@@ -30,7 +30,7 @@ public sealed class ApplicationFormData
     public bool Ok => Errors.Count == 0 && UrlError == null;
 }
 
-/// <summary>Arayüzden gelen Ek-16 form verisini okur ve temel doğrulamaları yapar.</summary>
+/// <summary>Arayüzden gelen Ek-16 form verisini okur ve Bölüm 6 doğrulama kurallarını uygular.</summary>
 public sealed class ApplicationFormParser
 {
     public static readonly Regex GoogleFormRe = new(
@@ -49,20 +49,64 @@ public sealed class ApplicationFormParser
             if (f.Required && value.Length == 0) errors.Add($"'{f.Label}' alanı boş bırakılamaz.");
         }
 
-        var tc = data["tc_kimlik_no"];
-        if (tc.Length > 0 && !(tc.Length == 11 && tc.All(char.IsAsciiDigit) && tc[0] != '0'))
-            errors.Add("T.C. / Yabancı kimlik numarası 11 haneli olmalı ve 0 ile başlamamalıdır.");
+        // 6.2 Uyruğa göre T.C. / Yabancı Kimlik kontrolü
+        if (data["tc_kimlik_no"].Length > 0)
+        {
+            var idErr = IdentityNumberRule.ValidateIdentity(data["uyruk"], data["tc_kimlik_no"]);
+            if (idErr != null) errors.Add(idErr);
+        }
+
+        // 6.1 E-posta & Telefon formatları
         foreach (var key in new[] { "eposta", "firma_eposta" })
             if (data[key].Length > 0 && !RegistrationValidator.EmailRe.IsMatch(data[key]))
                 errors.Add($"'{Ek16Schema.FieldsByKey[key].Label}' geçerli bir e-posta değil.");
 
+        foreach (var key in new[] { "telefon", "firma_telefon" })
+            if (data[key].Length > 0 && !PhoneFormatRule.PhoneRe.IsMatch(data[key]))
+                errors.Add($"'{Ek16Schema.FieldsByKey[key].Label}' '+90 xxx xxx xx xx' formatında olmalıdır (Örn. +90 532 111 22 33).");
+
+        // 6.1 Adres sıra ve bileşen kontrolü
+        if (data["ikametgah_adresi"].Length > 0)
+        {
+            var err = AddressFormatRule.ValidateSingle(data["ikametgah_adresi"], "İkametgâh Adresi");
+            if (err != null) errors.Add(err + " Örnek: Yeni Mah., Atatürk Cad., No:12, D:4, İzmit/Kocaeli");
+        }
+        if (data["firma_adresi"].Length > 0)
+        {
+            var err = AddressFormatRule.ValidateSingle(data["firma_adresi"], "İşyeri Adresi");
+            if (err != null) errors.Add(err + " Örnek: Yeni Mah., Atatürk Cad., No:12, D:4, İzmit/Kocaeli");
+        }
+
+        // 6.3 Öğretim yılı, tarih ve 30 gün teslim süresi kontrolü
         var start = TextUtils.ParseDate(data["staj_baslangic"]);
         var end = TextUtils.ParseDate(data["staj_bitis"]);
         if (start.HasValue && end.HasValue && end < start)
             errors.Add("Staj bitiş tarihi başlangıç tarihinden önce olamaz.");
-        foreach (var key in new[] { "staj_gun_sayisi", "muhendis_sayisi" })
-            if (data[key].Length > 0 && !data[key].All(char.IsAsciiDigit))
-                errors.Add($"'{Ek16Schema.FieldsByKey[key].Label}' sayı olmalıdır.");
+
+        if (data["ogretim_yili"].Length > 0 && data["yariyil"].Length > 0 && start.HasValue && end.HasValue && end >= start)
+        {
+            var yearErr = AcademicYearConsistencyRule.Validate(data["ogretim_yili"], data["yariyil"], data["staj_baslangic"], data["staj_bitis"]);
+            if (yearErr != null) errors.Add(yearErr);
+        }
+
+        if (start.HasValue)
+        {
+            var (deadlineOk, deadlineMsg, suggestion) = SubmissionDeadlineRule.Check(data["staj_baslangic"], data["teslim_tarihi"]);
+            if (!deadlineOk) errors.Add($"{deadlineMsg} {suggestion}");
+        }
+
+        // 6.5 Sayısal alanlar ve mühendis sayısı kuralı
+        if (data["staj_gun_sayisi"].Length > 0 && !data["staj_gun_sayisi"].All(char.IsAsciiDigit))
+            errors.Add($"'{Ek16Schema.FieldsByKey["staj_gun_sayisi"].Label}' sayı olmalıdır.");
+
+        var engRaw = data["muhendis_sayisi"];
+        if (engRaw.Length > 0)
+        {
+            if (!int.TryParse(engRaw, out var engCount) || engCount < 1)
+                errors.Add("İşyerindeki mühendis sayısı en az 1 olmalıdır.");
+            else if (engCount < 5 && string.IsNullOrWhiteSpace(data["muhendis_bolumu"]))
+                errors.Add("Mühendis sayısı 5'in altında olduğu için 'Mühendisin Mezun Olduğu Bölüm' alanı zorunludur.");
+        }
 
         var valid = Ek16Schema.Weekdays.Select(w => w.Value).ToHashSet();
         var days = form["staj_gunleri"].Where(d => d != null && valid.Contains(d)).Distinct().ToList();
@@ -87,18 +131,23 @@ public sealed class ApplicationService
     private readonly DatasetRepository _dataset;
     private readonly string _uploadFolder;
     private readonly UploadValidationPipeline _pipeline;
+    private readonly OcrService _ocr;
+    private readonly FormSubmissionServiceBase _googleForms;
     private readonly ApplicationFormParser _formParser = new();
     private readonly Ek16FieldExtractor _extractor = new();
     private readonly DocumentComparator _comparator = new();
 
     public ApplicationService(ApplicationRepository apps, DocumentRepository docs, DatasetRepository dataset,
-                              string uploadFolder, UploadValidationPipeline pipeline)
+                              string uploadFolder, UploadValidationPipeline pipeline,
+                              OcrService ocr, FormSubmissionServiceBase googleForms)
     {
         _apps = apps;
         _docs = docs;
         _dataset = dataset;
         _uploadFolder = uploadFolder;
         _pipeline = pipeline;
+        _ocr = ocr;
+        _googleForms = googleForms;
     }
 
     public IReadOnlyList<string> ValidationChecks => _pipeline.Checks;
@@ -120,6 +169,7 @@ public sealed class ApplicationService
         app.FormData = form.Data;
         app.StajGunleri = form.Days;
         app.GoogleFormUrl = form.Url;
+        if (actor is Student) app.ResetAdminSubmission();
         _apps.Save(app);
         if (app.CurrentDocument != null && app.Status != DocumentStatus.TAMAMLANDI)
             Analyze(app, actor, "Form bilgileri güncellendi, yeniden karşılaştırıldı");
@@ -147,6 +197,7 @@ public sealed class ApplicationService
         doc.Id = _docs.Add(doc);
         foreach (var d in app.Documents) d.IsCurrent = false;
         app.Documents.Insert(0, doc);
+        if (actor is Student) app.ResetAdminSubmission();
 
         Transition(app, DocumentStatus.YUKLENDI, actor, $"Evrak yüklendi: {doc.OriginalName}");
         Analyze(app, actor);
@@ -160,7 +211,7 @@ public sealed class ApplicationService
         if (doc == null) return null;
         Transition(app, DocumentStatus.INCELENIYOR, actor, string.IsNullOrEmpty(note) ? "Belge analiz ediliyor" : note);
 
-        var parser = ParserFactory.ForExtension(doc.Extension); // çok biçimli okuyucu seçimi
+        var parser = ParserFactory.ForExtension(doc.Extension, _ocr); // çok biçimli okuyucu + OCR seçimi
         ParsedDocument parsed;
         try
         {
@@ -173,7 +224,7 @@ public sealed class ApplicationService
 
         var extracted = parsed.Readable ? _extractor.Extract(parsed) : new Dictionary<string, string>();
         var dataset = _dataset.FindForStudent(app.Field("tc_kimlik_no"), app.Field("ogrenci_no"));
-        var report = _comparator.Compare(app.FormData, parsed, extracted, dataset);
+        var report = _comparator.Compare(app.FormData, parsed, extracted, dataset, app.StajGunleri);
         _docs.UpdateAnalysis(doc.Id, extracted, report);
         doc.ExtractedData = extracted;
         doc.Report = report;
@@ -187,6 +238,25 @@ public sealed class ApplicationService
         return report;
     }
 
+    // ------------------------------------------------------------------ hocaya gönderim (kapsam kapısı)
+    public OperationResult SubmitToAdmin(Student student, Application app)
+    {
+        if (!student.CanModify(app) || app.Status == DocumentStatus.TAMAMLANDI)
+            return OperationResult.Fail("Tamamlandı statüsündeki belge tekrar gönderilemez.");
+
+        var report = app.CurrentDocument?.Report;
+        if (report == null || !report.Ready || app.Status != DocumentStatus.ONAYLANDI)
+            return OperationResult.Fail("Ek-16 belgesi, manuel girilen bilgiler ve doğrulama kuralları tamamen uyumlu olmadan başvuru hocaya gönderilemez.");
+
+        if (app.SubmittedToAdmin)
+            return OperationResult.Success("Başvurunuz zaten hocaya gönderilmiş.");
+
+        app.MarkSubmittedToAdmin();
+        _apps.Save(app);
+        _apps.LogStatus(app.Id, app.Status, app.Status, student.Id, "Başvuru öğrenci tarafından hocaya (admin onayına) gönderildi");
+        return OperationResult.Success("Başvurunuz hocaya (admin paneline) başarıyla gönderildi.");
+    }
+
     // statü
     private void Transition(Application app, DocumentStatus target, User actor, string note)
     {
@@ -195,15 +265,41 @@ public sealed class ApplicationService
         if (old != target) _apps.LogStatus(app.Id, old, target, actor.Id, note);
     }
 
-    public OperationResult AdminSetStatus(User actor, Application app, DocumentStatus target, string note)
+    public async Task<OperationResult> AdminSetStatusAsync(User actor, Application app, DocumentStatus target, string note)
     {
         if (actor is not Admin) return OperationResult.Fail("Bu işlem için yetkiniz yok.");
         var old = app.ChangeStatus(target, actor);
         if (old == target) return OperationResult.Success("Statü zaten bu durumda.");
+
+        if (target == DocumentStatus.HATALI_EKSIK)
+            app.ResetAdminSubmission();
+        else if (target == DocumentStatus.TAMAMLANDI)
+            app.MarkSubmittedToAdmin();
+
         if (!string.IsNullOrWhiteSpace(note)) app.AdminNote = note;
         _apps.Save(app);
         _apps.LogStatus(app.Id, old, target, actor.Id, string.IsNullOrWhiteSpace(note) ? "Yönetici tarafından değiştirildi" : note);
-        return OperationResult.Success($"Statü '{old.Label()}' → '{target.Label()}' olarak güncellendi.");
+
+        var msg = $"Statü '{old.Label()}' → '{target.Label()}' olarak güncellendi.";
+        if (target == DocumentStatus.TAMAMLANDI && !string.IsNullOrWhiteSpace(app.GoogleFormUrl))
+        {
+            var gfResult = await SubmitGoogleFormAsync(app, actor);
+            msg += " " + gfResult.Message;
+        }
+        return OperationResult.Success(msg);
+    }
+
+    public async Task<GoogleFormSubmissionResult> SubmitGoogleFormAsync(Application app, User actor)
+    {
+        var dataset = _dataset.FindForStudent(app.Field("tc_kimlik_no"), app.Field("ogrenci_no"));
+        var res = await _googleForms.SubmitAsync(app, dataset);
+        app.GoogleFormResult = res;
+        app.GoogleFormSubmitted = res.Success;
+        app.GoogleFormSubmittedAt = res.Success ? TextUtils.NowString() : app.GoogleFormSubmittedAt;
+        _apps.Save(app);
+        _apps.LogStatus(app.Id, app.Status, app.Status, actor.Id,
+            res.Success ? $"Google Form otomatik gönderildi ({res.MatchedFieldCount} alan)" : $"Google Form denemesi: {res.Message}");
+        return res;
     }
 
     public OperationResult Delete(User actor, Application app)
@@ -267,10 +363,14 @@ public sealed class ServiceContainer
         Applications = new ApplicationRepository(factory);
         Documents = new DocumentRepository(factory);
 
+        Ocr = new OcrService(settings);
+        GoogleForms = new GoogleFormSubmissionService();
+
         Auth = new AuthService(Users, Sessions, Attempts, new Pbkdf2PasswordHasher(),
             settings.MaxFailedLogins, settings.LockMinutes, settings.SessionHours);
         ApplicationService = new ApplicationService(Applications, Documents, Dataset, settings.UploadFolder,
-            UploadValidationPipeline.ForDocuments(AppSettings.AllowedDocumentExtensions, settings.MaxDocumentBytes));
+            UploadValidationPipeline.ForDocuments(AppSettings.AllowedDocumentExtensions, settings.MaxDocumentBytes),
+            Ocr, GoogleForms);
         DatasetService = new DatasetService(Dataset,
             UploadValidationPipeline.ForDatasets(AppSettings.AllowedDatasetExtensions, settings.MaxDocumentBytes),
             settings.DatasetFolder);
@@ -283,6 +383,8 @@ public sealed class ServiceContainer
     public DatasetRepository Dataset { get; }
     public ApplicationRepository Applications { get; }
     public DocumentRepository Documents { get; }
+    public OcrService Ocr { get; }
+    public FormSubmissionServiceBase GoogleForms { get; }
     public AuthService Auth { get; }
     public ApplicationService ApplicationService { get; }
     public DatasetService DatasetService { get; }
@@ -310,7 +412,6 @@ public sealed class ServiceContainer
             }
             else
             {
-                // Projede henüz migration yoksa tabloları modelden doğrudan oluştur
                 Console.WriteLine("UYARI: Migration bulunamadı, tablolar EnsureCreated ile oluşturuluyor. " +
                                   "Migration için: dotnet ef migrations add IlkKurulum");
                 db.Database.EnsureCreated();

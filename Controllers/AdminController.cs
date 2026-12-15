@@ -15,11 +15,11 @@ public class AdminController : AppController
     [HttpGet("")]
     public IActionResult Dashboard()
     {
-        var counts = Services.Applications.StatusCounts();
+        var counts = Services.Applications.StatusCounts(onlySubmittedToAdmin: true);
         return View(new AdminDashboardVm
         {
             Counts = counts,
-            Recent = Services.Applications.Search().Take(6).ToList(),
+            Recent = Services.Applications.Search(onlySubmittedToAdmin: true).Take(6).ToList(),
             Total = counts.Values.Sum(),
             DatasetCount = Services.Dataset.Count(),
             StudentCount = Services.Users.CountByRole(Role.Student),
@@ -29,28 +29,44 @@ public class AdminController : AppController
     }
 
     [HttpGet("basvurular")]
-    public IActionResult Applications(string statu, string q)
+    public IActionResult Applications(string statu, string q, string yil, string yariyil, string tur, string rapor)
     {
-        if (statu == DocumentStatus.TAMAMLANDI.ToString()) return RedirectToAction(nameof(Completed), new { q });
+        if (statu == DocumentStatus.TAMAMLANDI.ToString())
+            return RedirectToAction(nameof(Completed), new { q, yil, yariyil, tur, rapor });
         q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        var allSubmitted = Services.Applications.Search(onlySubmittedToAdmin: true);
         return View(new ApplicationListVm
         {
-            Applications = Services.Applications.Search(statu, q, excludeCompleted: true),
+            Applications = Services.Applications.Search(statu, q, excludeCompleted: true, onlySubmittedToAdmin: true,
+                academicYear: yil, semester: yariyil, docKind: tur, reportFilter: rapor),
             Status = statu,
             Query = q ?? "",
-            Counts = Services.Applications.StatusCounts(),
+            AcademicYear = yil ?? "",
+            Semester = yariyil ?? "",
+            DocKind = tur ?? "",
+            ReportFilter = rapor ?? "",
+            AvailableYears = AvailableYears(allSubmitted),
+            Counts = Services.Applications.StatusCounts(onlySubmittedToAdmin: true),
         });
     }
 
     [HttpGet("tamamlandi")]
-    public IActionResult Completed(string q)
+    public IActionResult Completed(string q, string yil, string yariyil, string tur, string rapor)
     {
         q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        var allSubmitted = Services.Applications.Search(onlySubmittedToAdmin: true);
         return View(new ApplicationListVm
         {
-            Applications = Services.Applications.Search(DocumentStatus.TAMAMLANDI.ToString(), q),
+            Applications = Services.Applications.Search(DocumentStatus.TAMAMLANDI.ToString(), q,
+                onlySubmittedToAdmin: true, academicYear: yil, semester: yariyil, docKind: tur, reportFilter: rapor),
             Query = q ?? "",
-            Counts = Services.Applications.StatusCounts(),
+            AcademicYear = yil ?? "",
+            Semester = yariyil ?? "",
+            DocKind = tur ?? "",
+            ReportFilter = rapor ?? "",
+            AvailableYears = AvailableYears(allSubmitted),
+            Counts = Services.Applications.StatusCounts(onlySubmittedToAdmin: true),
+            ShowSelection = true,
         });
     }
 
@@ -59,6 +75,11 @@ public class AdminController : AppController
     {
         var app = Services.Applications.Get(appId);
         if (app == null) return NotFound();
+        if (!app.SubmittedToAdmin && app.Status != DocumentStatus.TAMAMLANDI)
+        {
+            this.Flash("warning", "Bu başvuru henüz öğrenci tarafından doğrulanıp hocaya gönderilmemiş.");
+            return RedirectToAction(nameof(Applications));
+        }
         return View(new ApplicationDetailVm
         {
             Application = app,
@@ -100,13 +121,24 @@ public class AdminController : AppController
     }
 
     [HttpPost("basvuru/{appId:int}/statu")]
-    public IActionResult ChangeStatus(int appId, string status, string note)
+    public async Task<IActionResult> ChangeStatus(int appId, string status, string quickStatus, string note)
     {
         var app = Services.Applications.Get(appId);
         if (app == null) return NotFound();
-        if (!DocumentStatusExtensions.TryParseStatus(status, out var target)) return BadRequest();
-        var result = Services.ApplicationService.AdminSetStatus(Me, app, target, note?.Trim());
+        var effectiveStatus = !string.IsNullOrWhiteSpace(quickStatus) ? quickStatus : status;
+        if (!DocumentStatusExtensions.TryParseStatus(effectiveStatus, out var target)) return BadRequest();
+        var result = await Services.ApplicationService.AdminSetStatusAsync(Me, app, target, note?.Trim());
         this.Flash(result.Ok ? "success" : "error", result.Message);
+        return RedirectToAction(nameof(Detail), new { appId });
+    }
+
+    [HttpPost("basvuru/{appId:int}/google-form-gonder")]
+    public async Task<IActionResult> SubmitGoogleForm(int appId)
+    {
+        var app = Services.Applications.Get(appId);
+        if (app == null) return NotFound();
+        var res = await Services.ApplicationService.SubmitGoogleFormAsync(app, Me);
+        this.Flash(res.Success ? "success" : "warning", res.Message);
         return RedirectToAction(nameof(Detail), new { appId });
     }
 
@@ -157,6 +189,146 @@ public class AdminController : AppController
         return PhysicalFile(Services.ApplicationService.FilePath(app, doc), MimeTypes.For(doc.Extension), doc.OriginalName);
     }
 
+    // ---------------------------------------------------------------- Ek-17 Üretimi (Bölüm 4.7)
+    [HttpPost("tamamlandi/ek17")]
+    public IActionResult GenerateEk17Batch(int[] appIds, string format = "xlsx")
+    {
+        var completed = Services.Applications.Search(DocumentStatus.TAMAMLANDI.ToString(), onlySubmittedToAdmin: true);
+        var selected = appIds != null && appIds.Length > 0
+            ? completed.Where(a => appIds.Contains(a.Id)).ToList()
+            : completed;
+
+        if (selected.Count == 0)
+        {
+            this.Flash("warning", "Ek-17 oluşturmak için 'Tamamlandı' statüsünde en az bir başvuru bulunmalıdır.");
+            return RedirectToAction(nameof(Completed));
+        }
+
+        return ProduceEk17File(selected, format);
+    }
+
+    [HttpGet("basvuru/{appId:int}/ek17")]
+    public IActionResult GenerateEk17Single(int appId, string format = "xlsx")
+    {
+        var app = Services.Applications.Get(appId);
+        if (app == null) return NotFound();
+        if (app.Status != DocumentStatus.TAMAMLANDI)
+        {
+            this.Flash("warning", "Ek-17 belgesi yalnızca 'Tamamlandı' statüsündeki başvurulardan üretilebilir.");
+            return RedirectToAction(nameof(Detail), new { appId });
+        }
+        return ProduceEk17File(new List<Application> { app }, format);
+    }
+
+    private IActionResult ProduceEk17File(IReadOnlyList<Application> apps, string format)
+    {
+        var dsMap = apps.ToDictionary(
+            a => a.Id,
+            a => Services.Dataset.FindForStudent(a.Field("tc_kimlik_no"), a.Field("ogrenci_no")));
+        var settings = HttpContext.RequestServices.GetRequiredService<AppSettings>();
+        var file = Ek17GeneratorFactory.ForFormat(format).Generate(apps, dsMap, Me.FullName, settings.Ek17TemplatePath);
+        return File(file.Bytes, file.ContentType, file.FileName);
+    }
+
+    // ---------------------------------------------------------------- Raporlar & Gelişmiş Filtreleme
+    [HttpGet("raporlar")]
+    public IActionResult Reports(string q, string yil, string yariyil, string tur, string rapor)
+    {
+        q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        var all = Services.Applications.Search(onlySubmittedToAdmin: true);
+        var filtered = Services.Applications.Search(null, q, onlySubmittedToAdmin: true,
+            academicYear: yil, semester: yariyil, docKind: tur, reportFilter: rapor);
+
+        var docKinds = new Dictionary<string, int>
+        {
+            ["Word (.doc/.docx)"] = all.Count(a => a.CurrentDocument?.Extension is ".docx" or ".doc"),
+            ["PDF"] = all.Count(a => a.CurrentDocument?.Extension == ".pdf"),
+            ["Görüntü (OCR)"] = all.Count(a => a.CurrentDocument?.Extension is ".jpg" or ".jpeg" or ".png"),
+        };
+
+        var ruleFails = new Dictionary<string, int>();
+        foreach (var app in all)
+        {
+            var checks = app.CurrentDocument?.Report?.RuleChecks;
+            if (checks == null) continue;
+            foreach (var r in checks.Where(x => x.Status == "fail"))
+                ruleFails[r.Title] = ruleFails.TryGetValue(r.Title, out var c) ? c + 1 : 1;
+        }
+
+        var companies = all
+            .Select(a => a.Field("firma_adi"))
+            .Where(f => !string.IsNullOrWhiteSpace(f))
+            .GroupBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Company: g.First(), Count: g.Count()))
+            .OrderByDescending(x => x.Count)
+            .Take(8)
+            .ToList();
+
+        return View(new AdminReportsVm
+        {
+            TotalSubmitted = all.Count,
+            CompletedCount = all.Count(a => a.Status == DocumentStatus.TAMAMLANDI),
+            ApprovedWaitingCount = all.Count(a => a.Status == DocumentStatus.ONAYLANDI),
+            OcrCount = all.Count(a => a.CurrentDocument?.Report?.OcrUsed == true),
+            GoogleFormCount = all.Count(a => a.GoogleFormSubmitted),
+            StatusCounts = Services.Applications.StatusCounts(onlySubmittedToAdmin: true),
+            DocKindCounts = docKinds,
+            RuleFailCounts = ruleFails,
+            TopCompanies = companies,
+            AvailableYears = AvailableYears(all),
+            Applications = filtered,
+            AcademicYear = yil ?? "",
+            Semester = yariyil ?? "",
+            DocKind = tur ?? "",
+            ReportFilter = rapor ?? "",
+            Query = q ?? "",
+        });
+    }
+
+    [HttpGet("raporlar/disa-aktar")]
+    public IActionResult ExportReportsCsv(string q, string yil, string yariyil, string tur, string rapor)
+    {
+        q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        var rows = Services.Applications.Search(null, q, onlySubmittedToAdmin: true,
+            academicYear: yil, semester: yariyil, docKind: tur, reportFilter: rapor);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Başvuru No;Öğrenci Adı;Öğrenci No;Bölüm;Öğretim Yılı;Yarıyıl;Firma;Başlangıç;Bitiş;Gün;Belge Türü;OCR;Statü;Gönderim Tarihi;Google Form");
+        foreach (var a in rows)
+        {
+            var doc = a.CurrentDocument;
+            var cols = new[]
+            {
+                a.Id.ToString(),
+                a.StudentName ?? "",
+                a.StudentNo ?? "",
+                a.Field("bolum"),
+                a.Field("ogretim_yili"),
+                a.Field("yariyil"),
+                a.Field("firma_adi"),
+                TextUtils.FormatDateTr(a.Field("staj_baslangic")),
+                TextUtils.FormatDateTr(a.Field("staj_bitis")),
+                a.Field("staj_gun_sayisi"),
+                doc?.KindLabel ?? "—",
+                doc?.Report?.OcrUsed == true ? "Evet" : "Hayır",
+                a.Status.Label(),
+                a.SubmittedAt ?? "",
+                a.GoogleFormSubmitted ? "Gönderildi" : "Hayır"
+            };
+            sb.AppendLine(string.Join(";", cols.Select(c => c.Replace(';', ',').Replace('\n', ' '))));
+        }
+
+        var bytes = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+        return File(bytes, "text/csv", $"staj_rapor_{DateTime.Now:yyyyMMdd_HHmm}.csv");
+    }
+
+    private static List<string> AvailableYears(IEnumerable<Application> apps) =>
+        apps.Select(a => a.Field("ogretim_yili"))
+            .Where(y => !string.IsNullOrWhiteSpace(y))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(y => y)
+            .ToList();
+
     // ---------------------------------------------------------------- Veri seti
     [HttpGet("veri-seti")]
     public IActionResult Dataset(string q) => View(BuildDatasetVm(q, null));
@@ -200,7 +372,7 @@ public class AdminController : AppController
         return File(bytes, "text/csv", "veri_seti_sablonu.csv");
     }
 
-    //Kullanıcılar & loglar
+    // Kullanıcılar & loglar
     [HttpGet("kullanicilar")]
     public IActionResult Users() =>
         View(new UsersVm { Users = Services.Users.ListWithStats(), Now = DateTime.Now });

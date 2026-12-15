@@ -1,20 +1,28 @@
 @model ApplicationDetailVm
 @{
     var app = Model.Application;
+    var report = app.CurrentDocument?.Report;
+    var canSubmitToAdmin = Model.CanModify && app.Status == DocumentStatus.ONAYLANDI && report != null && report.Ready && !app.SubmittedToAdmin;
     ViewData["Title"] = $"Başvuru #{app.Id}";
     ViewData["ActiveMenu"] = "Dashboard";
 }
-@section Crumbs {
-    <a asp-action="Dashboard">Panelim</a> <span>/</span> <strong>Başvuru #@app.Id</strong>
-}
 <div class="page-head">
     <div>
-        <div class="eyebrow">Başvuru #@app.Id</div>
         <h1>@(string.IsNullOrEmpty(app.Field("firma_adi")) ? "Staj başvurusu" : app.Field("firma_adi"))</h1>
         <p>@Ui.Date(app.Field("staj_baslangic")) – @Ui.Date(app.Field("staj_bitis")) · @app.Field("ogretim_yili") @app.Field("yariyil") · @app.Field("staj_gun_sayisi") gün</p>
     </div>
     <div class="actions">
         @Ui.Badge(app.Status, true)
+        @if (canSubmitToAdmin)
+        {
+            <form method="post" asp-action="SubmitToAdmin" asp-route-appId="@app.Id" data-confirm="Ek-16 belgeniz, girdiğiniz bilgiler ve doğrulama kuralları tamamen uyumlu. Başvuruyu hocanın (admin) onayına göndermek istiyor musunuz?" data-confirm-title="Hocaya Gönderilsin mi?" data-confirm-ok="Evet, hocaya gönder">
+                <button class="btn btn-primary">@Ui.Icon("send") Hocaya Gönder</button>
+            </form>
+        }
+        else if (Model.CanModify && !app.SubmittedToAdmin)
+        {
+            <button type="button" class="btn btn-primary" disabled title="Ek-16 ve manuel girilen bilgiler tamamen uyumlu olmadan hocaya gönderilemez">@Ui.Icon("send") Hocaya Gönder</button>
+        }
         @if (Model.CanModify)
         {
             <a class="btn btn-ghost" asp-action="Edit" asp-route-appId="@app.Id">@Ui.Icon("edit") Bilgileri düzenle</a>
@@ -29,8 +37,40 @@
 
 @if (!Model.CanModify)
 {
-    <div class="lock-banner" style="margin-bottom:20px">@Ui.Icon("lock") Bu belge Tamamlandı statüsündedir; artık güncellenemez veya silinemez. Değişiklik için yöneticiye başvurun.</div>
+    <div class="lock-banner" style="margin-bottom:20px">
+        @Ui.Icon("lock")
+        <div>
+            Bu belge <strong>Tamamlandı</strong> statüsündedir; artık güncellenemez veya silinemez. Değişiklik için yöneticiye başvurun.
+            @if (app.GoogleFormSubmitted)
+            {
+                <span class="badge approved" style="margin-left:8px">Google Form'a Kaydedildi (@app.GoogleFormSubmittedAt)</span>
+            }
+        </div>
+    </div>
 }
+else if (app.SubmittedToAdmin)
+{
+    <div class="alert ok" style="margin-bottom:20px">
+        @Ui.Icon("check-circle")
+        <div>
+            <strong>Başvurunuz hocaya (admin onayına) gönderildi.</strong> (@app.SubmittedAt)
+            <div class="small">Yönetici incelemesi ve 'Tamamlandı' onayı bekleniyor.</div>
+        </div>
+    </div>
+}
+else if (canSubmitToAdmin)
+{
+    <div class="submit-banner ok" style="margin-bottom:20px">
+        <div>
+            <h3>Tüm kontroller başarılı — Hocaya göndermeye hazır!</h3>
+            <p class="small muted">Ek-16 belgenizdeki değerler, manuel girdiğiniz form bilgileri, veri seti ve Bölüm 6 kuralları tamamen uyumlu. Başvuruyu yöneticinin görebilmesi için <strong>Hocaya Gönder</strong> butonuna tıklayın.</p>
+        </div>
+        <form method="post" asp-action="SubmitToAdmin" asp-route-appId="@app.Id">
+            <button class="btn btn-primary btn-lg">@Ui.Icon("send") Hocaya Gönder</button>
+        </form>
+    </div>
+}
+
 @if (!string.IsNullOrEmpty(app.AdminNote))
 {
     <div class="alert info" style="margin-bottom:20px">@Ui.Icon("info")<div><strong>Yönetici notu:</strong> @app.AdminNote</div></div>
