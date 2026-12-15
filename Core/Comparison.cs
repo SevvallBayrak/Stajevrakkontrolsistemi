@@ -196,7 +196,7 @@ public sealed class DocumentComparator
         report.DatasetItems = CompareDataset(formData, extracted, dataset, parsed.Readable);
         foreach (var key in ItemStatus.Labels.Keys)
             report.Counts[key] = report.Items.Count(i => i.Status == key);
-        report.DatasetMismatch = report.DatasetItems.Count(i => i.Status == ItemStatus.Mismatch);
+        report.DatasetMismatch = report.DatasetItems.Count(i => i.Status is ItemStatus.Mismatch or ItemStatus.Missing);
 
         // Bölüm 6 kuralları
         var ruleCtx = new RuleContext

@@ -126,9 +126,10 @@ else
                 <div class="small muted">Staj Danışmanı Onayı</div>
                 <strong>@(r.Approval.AdvisorApprovalFilled ? "Dolu (Boş olmalı!)" : "Boş (Uygun)")</strong>
             </div>
-            <div class="approval-box @(r.Approval.EmployerHasSignatureOrStamp ? "ok" : "bad")">
+            @{ var employerOk = r.Approval.EmployerHasSignatureOrStamp || r.ImageCount > 0; }
+            <div class="approval-box @(employerOk ? "ok" : "bad")">
                 <div class="small muted">İşveren Kaşe + İmza</div>
-                <strong>@(r.Approval.EmployerHasSignatureOrStamp ? "Tespit edildi" : "Tespit edilemedi")</strong>
+                <strong>@(employerOk ? "Tespit edildi" : "Tespit edilemedi")</strong>
             </div>
         </div>
     </div>

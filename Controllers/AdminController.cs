@@ -129,6 +129,8 @@ public class AdminController : AppController
         if (!DocumentStatusExtensions.TryParseStatus(effectiveStatus, out var target)) return BadRequest();
         var result = await Services.ApplicationService.AdminSetStatusAsync(Me, app, target, note?.Trim());
         this.Flash(result.Ok ? "success" : "error", result.Message);
+        if (result.Ok && target == DocumentStatus.HATALI_EKSIK)
+            return RedirectToAction(nameof(Applications));
         return RedirectToAction(nameof(Detail), new { appId });
     }
 
@@ -186,7 +188,9 @@ public class AdminController : AppController
         var app = Services.Applications.Get(appId);
         var doc = app?.Documents.FirstOrDefault(d => d.Id == docId);
         if (doc == null) return NotFound();
-        return PhysicalFile(Services.ApplicationService.FilePath(app, doc), MimeTypes.For(doc.Extension), doc.OriginalName);
+        var path = Services.ApplicationService.FilePath(app, doc);
+        if (!System.IO.File.Exists(path)) return NotFound();
+        return PhysicalFile(path, MimeTypes.For(doc.Extension), doc.OriginalName);
     }
 
     // ---------------------------------------------------------------- Ek-17 Üretimi (Bölüm 4.7)
@@ -315,7 +319,7 @@ public class AdminController : AppController
                 a.SubmittedAt ?? "",
                 a.GoogleFormSubmitted ? "Gönderildi" : "Hayır"
             };
-            sb.AppendLine(string.Join(";", cols.Select(c => c.Replace(';', ',').Replace('\n', ' '))));
+            sb.AppendLine(string.Join(";", cols.Select(c => c.Replace(';', ',').Replace('\r', ' ').Replace('\n', ' '))));
         }
 
         var bytes = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();

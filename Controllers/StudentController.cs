@@ -177,7 +177,9 @@ public class StudentController : AppController
         if (error != null) return error;
         var doc = app.Documents.FirstOrDefault(d => d.Id == docId);
         if (doc == null) return NotFound();
-        return PhysicalFile(Services.ApplicationService.FilePath(app, doc), MimeTypes.For(doc.Extension));
+        var path = Services.ApplicationService.FilePath(app, doc);
+        if (!System.IO.File.Exists(path)) return NotFound();
+        return PhysicalFile(path, MimeTypes.For(doc.Extension));
     }
 
     [HttpPost("staj-gunu-hesapla")]

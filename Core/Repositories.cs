@@ -237,6 +237,14 @@ public sealed class DatasetRepository : BaseRepository<DatasetRecord, DatasetRec
             var existing = db.DatasetRecords.FirstOrDefault(x => x.TcKimlikNo == r.TcKimlikNo || x.OgrenciNo == r.OgrenciNo);
             if (existing != null)
             {
+                var conflicts = db.DatasetRecords
+                    .Where(x => x.Id != existing.Id && (x.TcKimlikNo == r.TcKimlikNo || x.OgrenciNo == r.OgrenciNo))
+                    .ToList();
+                if (conflicts.Count > 0)
+                {
+                    db.DatasetRecords.RemoveRange(conflicts);
+                    db.SaveChanges();
+                }
                 existing.AdSoyad = r.AdSoyad;
                 existing.TcKimlikNo = r.TcKimlikNo;
                 existing.Uyruk = r.Uyruk;

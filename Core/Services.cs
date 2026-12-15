@@ -281,7 +281,9 @@ public sealed class ApplicationService
         _apps.LogStatus(app.Id, old, target, actor.Id, string.IsNullOrWhiteSpace(note) ? "Yönetici tarafından değiştirildi" : note);
 
         var msg = $"Statü '{old.Label()}' → '{target.Label()}' olarak güncellendi.";
-        if (target == DocumentStatus.TAMAMLANDI && !string.IsNullOrWhiteSpace(app.GoogleFormUrl))
+        if (target == DocumentStatus.HATALI_EKSIK)
+            msg += " Başvuru düzeltme için öğrenciye iade edildi.";
+        else if (target == DocumentStatus.TAMAMLANDI && !string.IsNullOrWhiteSpace(app.GoogleFormUrl))
         {
             var gfResult = await SubmitGoogleFormAsync(app, actor);
             msg += " " + gfResult.Message;
