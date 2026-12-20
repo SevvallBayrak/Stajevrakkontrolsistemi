@@ -340,6 +340,8 @@ select.filter-select.is-active { border-color: var(--ink); background-color: #ff
 .st.match { color: var(--ok); }
 .st.mismatch, .st.missing, .st.not_entered { color: var(--red-600); }
 .st.optional_empty, .st.unread { color: var(--muted); }
+.st.ocr_close { color: var(--warn); }
+.cmp-table tr.ocr_close td.val.doc { color: var(--warn); }
 
 /* ---------------------------------------------------------------- Detail list */
 .kv { display: grid; grid-template-columns: 148px 1fr; gap: 0; font-size: 13px; }

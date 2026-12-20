@@ -77,7 +77,7 @@ public static class Ui
 
     public static IHtmlContent StatusIcon(string itemStatus) => itemStatus switch
     {
-        ItemStatus.Match => Icon("check-circle"),
+        ItemStatus.Match or ItemStatus.OcrClose => Icon("check-circle"),
         ItemStatus.Mismatch or ItemStatus.Missing or ItemStatus.NotEntered => Icon("x-circle"),
         _ => Icon("info")
     };

@@ -9,27 +9,42 @@ public abstract class ValueComparer
 {
     public abstract string Normalize(string value);
     public bool AreEqual(string a, string b) => Normalize(a) == Normalize(b);
+    /// <summary>Birebir eşit değil ama fark yalnızca OCR karakter karıştırmasından mı? (bkz. OcrTolerance)</summary>
+    public virtual bool AreClose(string entered, string documentValue) => false;
     public virtual string Display(string value) => value ?? "";
 }
 
 public sealed class TextComparer : ValueComparer
 {
     public override string Normalize(string value) => TextUtils.Fold(value ?? "").Replace(" ", "");
+    public override bool AreClose(string entered, string documentValue) => OcrTolerance.TextClose(entered, documentValue);
 }
 
 public sealed class DigitsComparer : ValueComparer
 {
     public override string Normalize(string value) => TextUtils.DigitsOnly(value);
+    public override bool AreClose(string entered, string documentValue) =>
+        Normalize(entered).Length > 0 && Normalize(entered) == Normalize(OcrTolerance.FixDigits(documentValue));
 }
 
 public sealed class PhoneComparer : ValueComparer
 {
     public override string Normalize(string value) => TextUtils.NormalizePhone(value);
+    public override bool AreClose(string entered, string documentValue) =>
+        Normalize(entered).Length > 0 && Normalize(entered) == Normalize(OcrTolerance.FixDigits(documentValue));
 }
 
 public sealed class EmailComparer : ValueComparer
 {
     public override string Normalize(string value) => (value ?? "").Trim().ToLowerInvariant();
+    public override bool AreClose(string entered, string documentValue)
+    {
+        // E-posta: benzer karakterler eşitlenir; uzun adreslerde en fazla 1 harf farkı (rakam farkı yok)
+        var a = Normalize(entered);
+        var b = Normalize(documentValue).Replace(" ", "");
+        if (a.Length == 0 || b.Length == 0) return false;
+        return OcrTolerance.OcrDistance(a, b) <= (a.Length >= 12 ? 1 : 0);
+    }
 }
 
 public sealed class DateComparer : ValueComparer
@@ -41,6 +56,13 @@ public sealed class DateComparer : ValueComparer
     }
 
     public override string Display(string value) => TextUtils.FormatDateTr(value);
+
+    public override bool AreClose(string entered, string documentValue)
+    {
+        var a = TextUtils.ParseDate(entered);
+        var b = TextUtils.ParseDate(OcrTolerance.FixDigits((documentValue ?? "").Trim()));
+        return a.HasValue && b.HasValue && a.Value == b.Value;
+    }
 }
 
 public sealed class IntComparer : ValueComparer
@@ -50,6 +72,9 @@ public sealed class IntComparer : ValueComparer
         var d = TextUtils.DigitsOnly(value);
         return d.Length == 0 ? "" : (long.TryParse(d, out var n) ? n.ToString() : d);
     }
+
+    public override bool AreClose(string entered, string documentValue) =>
+        Normalize(entered).Length > 0 && Normalize(entered) == Normalize(OcrTolerance.FixDigits(documentValue));
 }
 
 public static class Comparers
@@ -79,6 +104,7 @@ public static class ItemStatus
     public const string NotEntered = "not_entered";
     public const string OptionalEmpty = "optional_empty";
     public const string Unread = "unread";
+    public const string OcrClose = "ocr_close";
 
     public static readonly Dictionary<string, string> Labels = new()
     {
@@ -88,6 +114,7 @@ public static class ItemStatus
         [NotEntered] = "Sisteme girilmemiş",
         [OptionalEmpty] = "İsteğe bağlı (boş)",
         [Unread] = "Okunamadı",
+        [OcrClose] = "Uyumlu (OCR farkı)",
     };
 }
 
@@ -184,7 +211,8 @@ public sealed class DocumentComparator
             if (!parsed.Readable) status = ItemStatus.Unread;
             else if (cmp.Normalize(docVal).Length == 0) status = f.Required ? ItemStatus.Missing : ItemStatus.OptionalEmpty;
             else if (cmp.Normalize(entered).Length == 0) status = f.Required ? ItemStatus.NotEntered : ItemStatus.Match;
-            else status = cmp.AreEqual(entered, docVal) ? ItemStatus.Match : ItemStatus.Mismatch;
+            else if (cmp.AreEqual(entered, docVal)) status = ItemStatus.Match;
+            else status = cmp.AreClose(entered, docVal) ? ItemStatus.OcrClose : ItemStatus.Mismatch;
 
             report.Items.Add(new ReportItem
             {
@@ -193,7 +221,15 @@ public sealed class DocumentComparator
             });
         }
 
-        report.DatasetItems = CompareDataset(formData, extracted, dataset, parsed.Readable);
+        // Belgedeki değeri sisteme girilenle uyumlu (birebir veya OCR farkıyla) bulunan alanlarda
+        // doğrulanmış (sisteme girilen) değer kullanılır. Böylece OCR'ın okuyamadığı boşluk/karakter
+        // farkları ("+90 5321234567", "No:S") veri seti ve Bölüm 6 kurallarında yanlış hata üretmez.
+        var effective = new Dictionary<string, string>(extracted);
+        foreach (var it in report.Items.Where(i => i.Status is ItemStatus.Match or ItemStatus.OcrClose))
+            if (formData.TryGetValue(it.Key, out var fv) && !string.IsNullOrWhiteSpace(fv))
+                effective[it.Key] = fv;
+
+        report.DatasetItems = CompareDataset(formData, effective, dataset, parsed.Readable);
         foreach (var key in ItemStatus.Labels.Keys)
             report.Counts[key] = report.Items.Count(i => i.Status == key);
         report.DatasetMismatch = report.DatasetItems.Count(i => i.Status is ItemStatus.Mismatch or ItemStatus.Missing);
@@ -202,7 +238,7 @@ public sealed class DocumentComparator
         var ruleCtx = new RuleContext
         {
             FormData = formData,
-            ExtractedData = extracted,
+            ExtractedData = effective,
             Parsed = parsed,
             SelectedWeekdays = selectedWeekdays,
             Dataset = dataset,
@@ -232,6 +268,8 @@ public sealed class DocumentComparator
                        && (!report.DatasetFound || report.DatasetMismatch == 0);
 
         if (!string.IsNullOrEmpty(parsed.Note)) report.Messages.Add(parsed.Note);
+        if (report.Count(ItemStatus.OcrClose) > 0)
+            report.Messages.Add($"{report.Count(ItemStatus.OcrClose)} alanda belgedeki değer OCR okuma farkıyla uyumlu kabul edildi (sarı ile işaretli).");
         if (report.Count(ItemStatus.Mismatch) > 0)
             report.Messages.Add($"{report.Count(ItemStatus.Mismatch)} alanda belgedeki değer ile sisteme girilen değer uyuşmuyor.");
         if (report.Count(ItemStatus.Missing) > 0)
@@ -265,7 +303,8 @@ public sealed class DocumentComparator
             string status;
             if (cmp.Normalize(dsVal).Length == 0) status = ItemStatus.OptionalEmpty;
             else if (cmp.Normalize(value).Length == 0) status = ItemStatus.Missing;
-            else status = cmp.AreEqual(value, dsVal) ? ItemStatus.Match : ItemStatus.Mismatch;
+            else if (cmp.AreEqual(value, dsVal)) status = ItemStatus.Match;
+            else status = cmp.AreClose(dsVal, value) ? ItemStatus.OcrClose : ItemStatus.Mismatch;
 
             items.Add(new DatasetItem
             {

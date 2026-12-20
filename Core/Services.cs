@@ -225,6 +225,11 @@ public sealed class ApplicationService
         var extracted = parsed.Readable ? _extractor.Extract(parsed) : new Dictionary<string, string>();
         var dataset = _dataset.FindForStudent(app.Field("tc_kimlik_no"), app.Field("ogrenci_no"));
         var report = _comparator.Compare(app.FormData, parsed, extracted, dataset, app.StajGunleri);
+        // Uyumlu bulunan alanlarda doğrulanmış değer saklanır (Google Form / Ek-17 doğru biçimi kullansın);
+        // belgeden okunan ham değer raporda görünmeye devam eder.
+        foreach (var item in report.Items.Where(i => i.Status is ItemStatus.Match or ItemStatus.OcrClose))
+            if (!string.IsNullOrWhiteSpace(app.Field(item.Key)))
+                extracted[item.Key] = app.Field(item.Key);
         _docs.UpdateAnalysis(doc.Id, extracted, report);
         doc.ExtractedData = extracted;
         doc.Report = report;

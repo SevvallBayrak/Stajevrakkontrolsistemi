@@ -24,7 +24,7 @@ else
 @{
     var total = r.Items.Count;
     string Pct(int n) => total == 0 ? "0" : (n * 100.0 / total).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    var match = r.Count(ItemStatus.Match);
+    var match = r.Count(ItemStatus.Match) + r.Count(ItemStatus.OcrClose);
     var mismatch = r.Count(ItemStatus.Mismatch);
     var missing = r.Count(ItemStatus.Missing) + r.Count(ItemStatus.NotEntered);
     var optional = r.Count(ItemStatus.OptionalEmpty);
