@@ -8,17 +8,18 @@
 
   Kullanım (Windows PowerShell 5.1 - powershell.exe):
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File ocr_windows.ps1 <dosya> <uzantı>
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File ocr_windows.ps1 --version
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File ocr_windows.ps1 -Version
 
   Desteklenen girdiler: .png .jpg .jpeg (EXIF yönü dikkate alınır) ve .pdf (taranmış sayfalar).
 #>
 param(
     [Parameter(Position = 0)][string]$Path = "",
-    [Parameter(Position = 1)][string]$Ext = ""
+    [Parameter(Position = 1)][string]$Ext = "",
+    [switch]$Version
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Engine = 'Windows OCR'
+$script:EngineName = 'Windows OCR'
 
 # ---------------------------------------------------------------------------
 # Yardımcılar (Windows'a bağlı olmayan kısım)
@@ -34,7 +35,7 @@ function Write-Result($obj) {
 
 function Write-Failure([string]$message) {
     Write-Result ([ordered]@{
-        ok = $false; engine = $script:Engine; pageCount = 0; fullText = ''
+        ok = $false; engine = $script:EngineName; pageCount = 0; fullText = ''
         pages = @(); error = $message
     })
 }
@@ -142,7 +143,8 @@ function Split-LineByGaps($words, [int]$W, [int]$H) {
     $current = New-Object System.Collections.ArrayList
     $prevRight = $null
     foreach ($wd in $words) {
-        $gapLimit = [Math]::Max(20.0, 1.3 * [double]$wd.H)
+        # Uygulamanın satır birleştirme eşiğiyle aynı: sayfa genişliğinin %3.5'i (Core/Ocr.cs CellGap)
+        $gapLimit = [Math]::Max(0.035 * $W, 1.3 * [double]$wd.H)
         if ($null -ne $prevRight -and ($wd.X - $prevRight) -gt $gapLimit -and $current.Count -gt 0) {
             [void]$out.Add((New-LineObject $current $W $H))
             $current = New-Object System.Collections.ArrayList
@@ -232,12 +234,12 @@ function Get-OcrEngine {
     foreach ($tag in @('tr-TR', 'tr')) {
         $lang = New-Object Windows.Globalization.Language($tag)
         if ([Windows.Media.Ocr.OcrEngine]::IsLanguageSupported($lang)) {
-            $script:Engine = 'Windows OCR (Türkçe)'
+            $script:EngineName = 'Windows OCR (Türkçe)'
             return [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
         }
     }
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-    if ($null -ne $engine) { $script:Engine = 'Windows OCR (' + $engine.RecognizerLanguage.LanguageTag + ')' }
+    if ($null -ne $engine) { $script:EngineName = 'Windows OCR (' + $engine.RecognizerLanguage.LanguageTag + ')' }
     return $engine
 }
 
@@ -280,9 +282,9 @@ function Read-Page($decoder, $engine, [int]$pageNumber) {
 # ---------------------------------------------------------------------------
 # Ana akış
 # ---------------------------------------------------------------------------
-if ($Path -eq '--version') {
+if ($Version -or $Path -eq '/version') {
     $engine = Get-OcrEngine
-    Write-Result ([ordered]@{ ok = ($null -ne $engine); engine = $script:Engine; pageCount = 0; fullText = ''; pages = @(); error = $null })
+    Write-Result ([ordered]@{ ok = ($null -ne $engine); engine = $script:EngineName; pageCount = 0; fullText = ''; pages = @(); error = $null })
     exit 0
 }
 
@@ -328,7 +330,7 @@ try {
 
     $pageTexts = foreach ($p in $pages) { ($p.lines | ForEach-Object { $_.text }) -join "`n" }
     Write-Result ([ordered]@{
-        ok = $true; engine = $script:Engine; pageCount = $pages.Count
+        ok = $true; engine = $script:EngineName; pageCount = $pages.Count
         fullText = (@($pageTexts) -join "`n`n"); pages = @($pages); error = $null
     })
     exit 0

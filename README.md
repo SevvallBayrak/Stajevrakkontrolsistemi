@@ -34,7 +34,7 @@ Programlama Laboratuvarı III · 2026-2027 Güz · Ek-16 belgesini yükleme, OCR
    Paket yoksa sistem dilinin OCR'ı kullanılır; karşılaştırmalar Türkçe karakterleri sadeleştirerek yapıldığı için çoğu alan yine eşleşir.
 5. Betiği tek başına denemek için:
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\ocr_windows.ps1 --version
+   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\ocr_windows.ps1 -Version
    powershell -NoProfile -ExecutionPolicy Bypass -File Tools\ocr_windows.ps1 C:\yol\Ek16.png .png
    ```
 

@@ -18,7 +18,8 @@ public static class TextUtils
     private static readonly string[] DateFormats =
     {
         "yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "d/M/yyyy",
-        "dd-MM-yyyy", "d-M-yyyy", "dd.MM.yy", "yyyy/MM/dd"
+        "dd-MM-yyyy", "d-M-yyyy", "dd.MM.yy", "yyyy/MM/dd",
+        "ddMMyyyy" // OCR el yazısındaki noktaları okuyamadığında (12042003)
     };
 
     public static string TrLower(string text) => (text ?? "").ToLower(Tr);
