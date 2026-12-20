@@ -108,6 +108,10 @@
                                 {
                                     <div class="muted">Eşleşen alan: @app.GoogleFormResult.MatchedFieldCount</div>
                                 }
+                                @if (app.GoogleFormResult.UnmatchedFields?.Count > 0)
+                                {
+                                    <div class="muted">Eşleşmeyen soru: @string.Join(", ", app.GoogleFormResult.UnmatchedFields)</div>
+                                }
                             </div>
                         </div>
                         @if (!string.IsNullOrEmpty(app.GoogleFormResult.PrefilledUrl))

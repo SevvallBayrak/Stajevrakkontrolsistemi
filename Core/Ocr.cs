@@ -135,6 +135,80 @@ public sealed class AppleVisionOcrProvider : OcrProviderBase
     }
 }
 
+/// <summary>
+/// Windows yerleşik OCR (Windows.Media.Ocr) sağlayıcısı. Tools/ocr_windows.ps1 betiğini
+/// Windows PowerShell 5.1 ile çalıştırır; betik macOS aracıyla aynı JSON'u (satırlar + imza/kaşe ipuçları) üretir.
+/// </summary>
+public sealed class WindowsOcrProvider : OcrProviderBase
+{
+    private readonly string _scriptPath;
+
+    public WindowsOcrProvider(string scriptPath) => _scriptPath = scriptPath ?? "";
+
+    public override string Name => "Windows OCR";
+
+    public override bool IsAvailable() =>
+        OperatingSystem.IsWindows() && !string.IsNullOrEmpty(_scriptPath) && File.Exists(_scriptPath);
+
+    public override OcrResult Analyze(byte[] content, string extension)
+    {
+        if (!IsAvailable())
+            return new OcrResult { Ok = false, Engine = Name, Error = "Windows OCR betiği bulunamadı." };
+
+        var ext = string.IsNullOrWhiteSpace(extension) ? ".png" : extension;
+        if (!ext.StartsWith('.')) ext = "." + ext;
+        var tmpFile = Path.Combine(Path.GetTempPath(), $"staj_ocr_{Guid.NewGuid():N}{ext}");
+        try
+        {
+            File.WriteAllBytes(tmpFile, content);
+            var psi = new ProcessStartInfo
+            {
+                // WinRT erişimi için Windows PowerShell 5.1 (pwsh değil)
+                FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            if (!File.Exists(psi.FileName)) psi.FileName = "powershell.exe";
+            foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", _scriptPath, tmpFile, ext })
+                psi.ArgumentList.Add(arg);
+
+            using var proc = Process.Start(psi);
+            if (proc == null)
+                return new OcrResult { Ok = false, Engine = Name, Error = "PowerShell başlatılamadı." };
+
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(60_000))
+            {
+                try { proc.Kill(true); } catch { }
+                return new OcrResult { Ok = false, Engine = Name, Error = "OCR işlemi zaman aşımına uğradı." };
+            }
+            var stdout = stdoutTask.GetAwaiter().GetResult().Trim().TrimStart('\uFEFF');
+            var stderr = stderrTask.GetAwaiter().GetResult();
+
+            if (string.IsNullOrWhiteSpace(stdout))
+                return new OcrResult { Ok = false, Engine = Name, Error = string.IsNullOrWhiteSpace(stderr) ? "OCR çıktısı boş." : stderr.Trim() };
+
+            var parsed = JsonSerializer.Deserialize<OcrResult>(stdout);
+            if (parsed == null)
+                return new OcrResult { Ok = false, Engine = Name, Error = "OCR JSON yanıtı çözümlenemedi." };
+            if (string.IsNullOrWhiteSpace(parsed.Engine)) parsed.Engine = Name;
+            return parsed;
+        }
+        catch (Exception ex)
+        {
+            return new OcrResult { Ok = false, Engine = Name, Error = $"OCR hatası: {ex.Message}" };
+        }
+        finally
+        {
+            try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
+        }
+    }
+}
+
 /// <summary>Harici REST OCR API sağlayıcısı (appsettings.json → App:OcrApiUrl yapılandırıldığında aktif olur).</summary>
 public sealed class ExternalOcrApiProvider : OcrProviderBase
 {
@@ -289,6 +363,7 @@ public sealed class OcrService
         {
             new ExternalOcrApiProvider(settings?.OcrApiUrl, settings?.OcrApiKey),
             new AppleVisionOcrProvider(settings?.OcrToolPath),
+            new WindowsOcrProvider(settings?.WindowsOcrScriptPath),
             new TesseractOcrProvider(),
         };
     }

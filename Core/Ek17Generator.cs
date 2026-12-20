@@ -32,7 +32,7 @@ public abstract class Ek17GeneratorBase
                                             string preparedBy = null,
                                             string templatePath = null);
 
-    protected static string ValueFor(Application app, string key)
+    protected internal static string ValueFor(Application app, string key)
     {
         var ext = app.CurrentDocument?.ExtractedData;
         if (ext != null && ext.TryGetValue(key, out var dv) && !string.IsNullOrWhiteSpace(dv))
@@ -40,10 +40,10 @@ public abstract class Ek17GeneratorBase
         return app.Field(key);
     }
 
-    protected static string Fallback(string primary, string secondary) =>
+    protected internal static string Fallback(string primary, string secondary) =>
         !string.IsNullOrWhiteSpace(primary) ? primary.Trim() : (secondary ?? "").Trim();
 
-    protected static (string FirstName, string LastName) SplitName(string fullName)
+    protected internal static (string FirstName, string LastName) SplitName(string fullName)
     {
         var parts = (fullName ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return ("", "");
@@ -51,7 +51,7 @@ public abstract class Ek17GeneratorBase
         return (string.Join(" ", parts[..^1]), parts[^1]);
     }
 
-    protected static string FormatTcAndNationality(Application app)
+    protected internal static string FormatTcAndNationality(Application app)
     {
         var tc = ValueFor(app, "tc_kimlik_no");
         var uyruk = ValueFor(app, "uyruk");
@@ -62,7 +62,7 @@ public abstract class Ek17GeneratorBase
     }
 
     /// <summary>Resmi ** dipnotuna uygun kısa ve okunaklı sağlık yardım statüsü.</summary>
-    protected static string FormatHealthStatus(string raw)
+    protected internal static string FormatHealthStatus(string raw)
     {
         var t = (raw ?? "").Trim();
         if (t.Length == 0) return "";
@@ -73,7 +73,7 @@ public abstract class Ek17GeneratorBase
         return t;
     }
 
-    protected static string FormatCompanyBlock(Application app)
+    protected internal static string FormatCompanyBlock(Application app)
     {
         var name = ValueFor(app, "firma_adi");
         var addr = ValueFor(app, "firma_adresi");
@@ -82,7 +82,7 @@ public abstract class Ek17GeneratorBase
         return $"{name}\n{addr}";
     }
 
-    protected static string FormatAbsentDays(Application app)
+    protected internal static string FormatAbsentDays(Application app)
     {
         var selected = app.StajGunleri?.ToHashSet() ?? new HashSet<string>();
         var shortNames = new Dictionary<string, string>
@@ -98,7 +98,7 @@ public abstract class Ek17GeneratorBase
         return string.Join(", ", weekdayAbsent);
     }
 
-    protected static string FormatAbroadFlag(Application app)
+    protected internal static string FormatAbroadFlag(Application app)
     {
         var addr = TextUtils.Fold(ValueFor(app, "firma_adresi"));
         if (addr.Contains("yurtdisi") || addr.Contains("yurt disi") || addr.Contains("germany") ||

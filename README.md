@@ -21,11 +21,30 @@ Programlama Laboratuvarı III · 2026-2027 Güz · Ek-16 belgesini yükleme, OCR
 |-------|---------------|-------------|
 | Admin | `admin`       | `Admin123!` |
 
+## Windows'ta Çalıştırma
+
+1. `.NET 10 SDK` kurulu olmalıdır (`dotnet --version` → `10.x.x`).
+2. Proje klasöründe `dotnet run`, ardından **http://localhost:5080**.
+3. OCR için ek kurulum gerekmez: Windows'ta `Tools/ocr_windows.ps1` betiği, Windows'un yerleşik OCR motorunu (`Windows.Media.Ocr`) Windows PowerShell 5.1 üzerinden kullanır ve macOS aracıyla aynı JSON çıktısını (satırlar + imza/kaşe analizi) üretir. Görüntüler (EXIF yönü dahil) ve taranmış PDF'ler okunur.
+4. Türkçe karakterlerin doğru okunması için Türkçe OCR dil paketi önerilir (yönetici PowerShell):
+   ```powershell
+   Get-WindowsCapability -Online | Where-Object Name -like 'Language.OCR*tr-TR*'
+   Add-WindowsCapability -Online -Name 'Language.OCR~~~tr-TR~0.0.1.0'
+   ```
+   Paket yoksa sistem dilinin OCR'ı kullanılır; karşılaştırmalar Türkçe karakterleri sadeleştirerek yapıldığı için çoğu alan yine eşleşir.
+5. Betiği tek başına denemek için:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\ocr_windows.ps1 --version
+   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\ocr_windows.ps1 C:\yol\Ek16.png .png
+   ```
+
+OCR sağlayıcı sırası (`Core/Ocr.cs → OcrService`): Harici OCR API → Apple Vision (macOS) → Windows OCR → Tesseract. Çalışan ilk sağlayıcı kullanılır.
+
 ## Tamamlanan Final Özellikleri
 
 - **OCR / El Yazısı Tanıma (Bölüm 4.5):**
   - `Tools/ocr_tool.swift` (Apple Vision `VNRecognizeTextRequest`, `tr-TR` + pixel tabanlı renkli kaşe / koyu imza analizi) ile `.png`, `.jpg`, `.jpeg` ve taranmış `.pdf` dosyaları otomatik okunur.
-  - `OcrProviderBase` → `AppleVisionOcrProvider`, `ExternalOcrApiProvider`, `TesseractOcrProvider` soyutlama/çok biçimlilik yapısı ve `GET /api/ocr/status`, `POST /api/ocr/analyze` JSON API'si (`Controllers/OcrApiController.cs`).
+  - `OcrProviderBase` → `AppleVisionOcrProvider`, `WindowsOcrProvider`, `ExternalOcrApiProvider`, `TesseractOcrProvider` soyutlama/çok biçimlilik yapısı ve `GET /api/ocr/status`, `POST /api/ocr/analyze` JSON API'si (`Controllers/OcrApiController.cs`).
 - **Bölüm 6 Doğrulama Kuralları (`Core/ValidationRules.cs`):**
   - **6.1:** Adres sırası (`Mahalle → Cadde/Sokak → Bina No → Daire No → İlçe/İl`), telefon (`+90 xxx xxx xx xx`), e-posta + telefon zorunluluğu, faks opsiyonel.
   - **6.2:** Uyruğa göre T.C. Kimlik algoritma kontrolü veya `99...` ile başlayan 11 haneli Yabancı Kimlik kontrolü.

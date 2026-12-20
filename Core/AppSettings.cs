@@ -14,6 +14,7 @@ public class AppSettings
     public string DefaultAdminEmail { get; set; } = "admin@kocaeli.edu.tr";
     public string DefaultAdminPassword { get; set; } = "Admin123!";
     public string OcrToolPath { get; set; } = "Tools/ocr_tool";
+    public string WindowsOcrScriptPath { get; set; } = "Tools/ocr_windows.ps1";
     public string OcrApiUrl { get; set; } = "";
     public string OcrApiKey { get; set; } = "";
     public string Ek17TemplatePath { get; set; } = "Templates/ek17_sablon.xlsx";
@@ -32,6 +33,8 @@ public class AppSettings
         DatasetFolder = Path.GetFullPath(Path.Combine(contentRoot, DatasetFolder));
         if (!string.IsNullOrWhiteSpace(OcrToolPath))
             OcrToolPath = Path.GetFullPath(Path.Combine(contentRoot, OcrToolPath));
+        if (!string.IsNullOrWhiteSpace(WindowsOcrScriptPath))
+            WindowsOcrScriptPath = Path.GetFullPath(Path.Combine(contentRoot, WindowsOcrScriptPath));
         if (!string.IsNullOrWhiteSpace(Ek17TemplatePath))
             Ek17TemplatePath = Path.GetFullPath(Path.Combine(contentRoot, Ek17TemplatePath));
     }

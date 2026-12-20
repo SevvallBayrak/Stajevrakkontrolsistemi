@@ -116,7 +116,7 @@ public static class Ek16Schema
         ["ikametgah_adresi"] = new[] { "ikametgah adresi", "ikametgâh adresi", "adres", "açık adres", "ikametgah_adresi" },
         ["bolum"] = new[] { "bölüm", "bolum", "okuduğu bölüm", "öğrencinin okuduğu bölüm" },
         ["teslim_yili"] = new[] { "teslim yılı", "teslim_yili", "ek-16 teslim yılı", "teslim ettiği yıl" },
-        ["onceki_staj_gun"] = new[] { "daha önce yapılan staj gün sayısı", "önceki staj gün", "onceki_staj_gun", "staj gün sayısı", "yapılan staj günü" },
+        ["onceki_staj_gun"] = new[] { "daha önce yapılan staj gün sayısı", "önceki staj günü", "onceki_staj_gun", "staj gün sayısı", "yapılan staj günü" },
         ["eposta"] = new[] { "e-posta", "eposta", "email", "e-mail" },
         ["telefon"] = new[] { "telefon", "telefon no", "tel" },
         ["saglik_yardimi"] = new[] { "sağlık yardımı statüsü", "sağlık yardımı", "saglik_yardimi", "sağlık statüsü" },
